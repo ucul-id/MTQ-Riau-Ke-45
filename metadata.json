@@ -1,0 +1,8 @@
+{
+  "name": "MTQ ke-45 Provinsi Riau 2027 — Master Kawasan 3D",
+  "description": "Visualisasi 3D interaktif Master Kawasan MTQ ke-45 Tingkat Provinsi Riau Tahun 2027 di Kabupaten Rokan Hulu bertema Cahaya Seribu Suluk.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
