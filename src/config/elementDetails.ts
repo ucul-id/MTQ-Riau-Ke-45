@@ -12,6 +12,8 @@ export interface ElementDetailInfo {
   /** Foto visualisasi arsitektur (hasil render) bila tersedia; bila kosong, gunakan snapshot 3D live */
   conceptPhotoUrl?: string;
   conceptPhotoCaption: string;
+  /** Daftar galeri foto konsep permanen (opsional, untuk lebih dari 1 foto per elemen) */
+  conceptPhotos?: Array<{ src: string; caption: string }>;
   /** Zona builder asal untuk merender model 3D terisolasi */
   builderZone: 'A' | 'B' | 'C' | 'D';
   /** Sudut pandang kamera ideal di studio 3D (azimuth & elevasi dalam derajat) */
@@ -21,14 +23,7 @@ export interface ElementDetailInfo {
   materials: string[];
 }
 
-export const GENERATED_CONCEPT_PHOTOS = {
-  astaka: '/src/assets/images/mtq_astaka_utama_1797833593645.jpg',
-  mainGate: '/src/assets/images/mtq_main_gate_1797833592701.jpg',
-  koridor7: '/src/assets/images/mtq_koridor_gerbang_1797833592015.jpg',
-  masjidPaviliun: '/src/assets/images/mtq_masjid_paviliun_1797833594094.jpg',
-  simpulCahaya: '/src/assets/images/mtq_simpul_cahaya_1797833595662.jpg',
-  tendaRoders: '/src/assets/images/mtq_tenda_roders_arena_1797833593817.jpg',
-} as const;
+export const GENERATED_CONCEPT_PHOTOS = {} as const;
 
 export const ELEMENT_DETAILS: Record<EditableElementId, ElementDetailInfo> = {
   masjid_agung: {
@@ -36,8 +31,7 @@ export const ELEMENT_DETAILS: Record<EditableElementId, ElementDetailInfo> = {
     subtitle: 'Ikon Utama & Latar Belakang Sakral Kawasan MTQ ke-45 Provinsi Riau',
     description:
       'Masjid Agung Madani Islamic Center (MAMIC) Kabupaten Rokan Hulu menjadi jangkar orientasi sekaligus latar belakang megah seluruh rangkaian Opening dan Closing Ceremony MTQ ke-45. Siluet kubah hijau zamrud dan menara pusat setinggi 58 meter disorot tata cahaya warm-gold dan biru muda pada jam senja hingga malam gala.',
-    conceptPhotoUrl: GENERATED_CONCEPT_PHOTOS.masjidPaviliun,
-    conceptPhotoCaption: 'Visualisasi arsitektur Masjid Agung Islamic Center Rohul & pelataran paviliun saat Blue Hour',
+    conceptPhotoCaption: 'Preview desain 3D Masjid Agung Islamic Center Rohul & pelataran paviliun',
     builderZone: 'B',
     previewAngle: { azimuthDeg: 38, elevationDeg: 26, distanceMultiplier: 1.55 },
     specs: [
@@ -58,8 +52,7 @@ export const ELEMENT_DETAILS: Record<EditableElementId, ElementDetailInfo> = {
     subtitle: '12 Anjungan Pameran Budaya & Kaligrafi Kabupaten/Kota se-Provinsi Riau',
     description:
       'Dua belas unit paviliun modular berukuran 5 × 5 meter tertata simetris dalam dua baris saling berhadapan di pelataran kawasan. Setiap paviliun membawa identitas 12 Kabupaten/Kota se-Riau dengan mahkota atap Selembayung emas, panel ornamen Suluo Kekaik, dan papan identitas bercahaya.',
-    conceptPhotoUrl: GENERATED_CONCEPT_PHOTOS.masjidPaviliun,
-    conceptPhotoCaption: 'Tata deret 12 Paviliun Modular Daerah Kab/Kota beraksen Biru Royal & Selembayung Emas',
+    conceptPhotoCaption: 'Preview desain 3D 12 Paviliun Modular Daerah Kab/Kota beraksen Biru Royal & Selembayung Emas',
     builderZone: 'B',
     previewAngle: { azimuthDeg: 42, elevationDeg: 28, distanceMultiplier: 1.45 },
     specs: [
@@ -80,8 +73,7 @@ export const ELEMENT_DETAILS: Record<EditableElementId, ElementDetailInfo> = {
     subtitle: 'Panggung Utama Tilawah, Stage Deck 2 Layer, LED Wings & Miniatur Tugu Ratib Togak',
     description:
       'Refurbish Astaka Utama eksisting mempertahankan satu kubah perak sentral beserta empat menara sudutnya, lalu dibingkai dua sayap LED lebar dengan sirip lengkung Islami berlapis. Di bagian depan Stage Upper berdiri Miniatur Tugu Ratib Togak dengan lima bilah akrilik transparan bercahaya dan rantai bola emas sebagai pusat perhatian panggung.',
-    conceptPhotoUrl: GENERATED_CONCEPT_PHOTOS.astaka,
-    conceptPhotoCaption: 'Visualisasi panggung Astaka Utama, LED Wings berlapis & Miniatur Tugu Ratib Togak',
+    conceptPhotoCaption: 'Preview desain 3D panggung Astaka Utama, LED Wings berlapis & Miniatur Tugu Ratib Togak',
     builderZone: 'A',
     previewAngle: { azimuthDeg: 28, elevationDeg: 22, distanceMultiplier: 1.4 },
     specs: [
@@ -102,8 +94,26 @@ export const ELEMENT_DETAILS: Record<EditableElementId, ElementDetailInfo> = {
     subtitle: 'Tribun Kehormatan Tamu VVIP, Kepala Daerah & Dewan Hakim',
     description:
       'Tenda Roders bentang bebas berukuran 45 × 10 meter yang menghadap langsung ke panggung Astaka Utama. Interior dilengkapi empat baris podium duduk bertingkat berlapis Biru Royal, plafon kain putih bersih dengan jalur lampu LED warm-gold, serta lis luar Biru Royal dan Kuning Emas Melayu.',
-    conceptPhotoUrl: GENERATED_CONCEPT_PHOTOS.tendaRoders,
-    conceptPhotoCaption: 'Visualisasi Tenda Roders bentang bebas berlis Biru Royal & Emas Melayu',
+    conceptPhotoUrl: '/assets/aistudio/Gemini_Generated_Image_766bc0c1cbd50901_89715dcd.jpeg',
+    conceptPhotoCaption: 'Tampak perspektif 3/4 Tenda Roders VVIP saat senja — MTQ ke-45 Provinsi Riau 2027',
+    conceptPhotos: [
+      {
+        src: '/assets/aistudio/Gemini_Generated_Image_766bc0c1cbd50901_89715dcd.jpeg',
+        caption: 'Tampak perspektif 3/4 Tenda Roders VVIP saat senja — MTQ ke-45 Provinsi Riau 2027',
+      },
+      {
+        src: '/assets/aistudio/Gemini_Generated_Image_785c8e168de58f94_c3197852.jpeg',
+        caption: 'Tampak depan simetris Tenda Roders VVIP dengan lampu gantung hangat',
+      },
+      {
+        src: '/assets/aistudio/Gemini_Generated_Image_808df49e01e52cee_0aeeb928.jpeg',
+        caption: 'Tampak atas Tenda Roders VVIP dengan latar Masjid Agung Islamic Center Rohul',
+      },
+      {
+        src: '/assets/aistudio/Gemini_Generated_Image_6b08ad8ae6ac43f5_855a1246.png',
+        caption: 'Tampilan objek terisolasi (cutout) Tenda Roders VVIP',
+      },
+    ],
     builderZone: 'A',
     previewAngle: { azimuthDeg: 34, elevationDeg: 24, distanceMultiplier: 1.38 },
     specs: [
@@ -124,8 +134,7 @@ export const ELEMENT_DETAILS: Record<EditableElementId, ElementDetailInfo> = {
     subtitle: 'Ruang Persiapan Qori/Qoriah, Pengisi Acara & Kru Produksi Panggung',
     description:
       'Tenda Roders tertutup berukuran 10 × 10 meter yang ditempatkan strategis di dekat akses belakang panggung Astaka. Dilengkapi dinding tirai kain putih tiga sisi, penutup gable rapi, dan penerangan interior warm-gold untuk kenyamanan ruang tunggu serta persiapan teknis acara.',
-    conceptPhotoUrl: GENERATED_CONCEPT_PHOTOS.tendaRoders,
-    conceptPhotoCaption: 'Konsep Tenda Roders Backstage 10 × 10 m tertutup dengan akses langsung menuju panggung',
+    conceptPhotoCaption: 'Preview desain 3D Tenda Roders Backstage 10 × 10 m tertutup dengan akses langsung menuju panggung',
     builderZone: 'A',
     previewAngle: { azimuthDeg: 40, elevationDeg: 26, distanceMultiplier: 1.55 },
     specs: [
@@ -167,8 +176,7 @@ export const ELEMENT_DETAILS: Record<EditableElementId, ElementDetailInfo> = {
     subtitle: 'Tenda Roders Bentang Besar 30 × 20 Meter untuk Undangan & Tamu Resmi',
     description:
       'Tenda Roders skala besar berukuran 30 × 20 meter dengan bentang bebas 20 meter tanpa kolom tengah. Dirancang dengan bubungan tinggi 8,2 meter, panel segitiga gable penuh di kedua ujung, tiga jalur pencahayaan plafon LED warm-gold, serta lantai karpet Biru Royal dengan jalur sirkulasi putih bersih di tengah.',
-    conceptPhotoUrl: GENERATED_CONCEPT_PHOTOS.tendaRoders,
-    conceptPhotoCaption: 'Visualisasi Tenda Roders bentang besar 30 × 20 m berkarpet Biru Royal & lampu plafon hangat',
+    conceptPhotoCaption: 'Preview desain 3D Tenda Roders bentang besar 30 × 20 m berkarpet Biru Royal & lampu plafon hangat',
     builderZone: 'A',
     previewAngle: { azimuthDeg: 36, elevationDeg: 26, distanceMultiplier: 1.42 },
     specs: [
@@ -189,8 +197,7 @@ export const ELEMENT_DETAILS: Record<EditableElementId, ElementDetailInfo> = {
     subtitle: 'Tenda Roders Khalifa Bentang Utama 40 × 20 Meter untuk Kafilah & Peserta',
     description:
       'Tenda Roders berkapasitas terbesar di Zona A dengan dimensi 40 × 20 meter (luas 800 m²). Dibangun dengan struktur clear-span bentang 20 meter, tinggi bubungan 8,2 meter, tiga deret pencahayaan plafon warm-gold sepanjang 37,5 meter, serta karpet Biru Royal dan koridor sirkulasi tengah yang lapang bagi seluruh kafilah.',
-    conceptPhotoUrl: GENERATED_CONCEPT_PHOTOS.tendaRoders,
-    conceptPhotoCaption: 'Visualisasi Tenda Roders Khalifa 40 × 20 m berkapasitas besar untuk kafilah & undangan',
+    conceptPhotoCaption: 'Preview desain 3D Tenda Roders Khalifa 40 × 20 m berkapasitas besar untuk kafilah & undangan',
     builderZone: 'A',
     previewAngle: { azimuthDeg: 35, elevationDeg: 25, distanceMultiplier: 1.4 },
     specs: [
@@ -232,8 +239,7 @@ export const ELEMENT_DETAILS: Record<EditableElementId, ElementDetailInfo> = {
     subtitle: 'Jalur Kiri 7 Portal Lengkung Filosofi Benteng Tujuh Lapis Rokan Hulu',
     description:
       'Jalur kiri koridor seremonial yang menerjemahkan filosofi historis Benteng Tujuh Lapis Rokan Hulu ke dalam tujuh portal lengkung modern mengalir (fluid rounded curves). Dibangun berselang-seling warna Biru Royal dan Putih Bersih dengan strip neon-LED, pot pemberat tanaman hias di kaki portal, lampu festoon gantung hangat, serta lantai paving natural tanpa karpet merah.',
-    conceptPhotoUrl: GENERATED_CONCEPT_PHOTOS.koridor7,
-    conceptPhotoCaption: 'Visualisasi Koridor 7 Gerbang (Filosofi Benteng 7 Lapis) dengan lampu festoon & planter box',
+    conceptPhotoCaption: 'Preview desain 3D Koridor 7 Gerbang (Filosofi Benteng 7 Lapis) dengan lampu festoon & planter box',
     builderZone: 'A',
     previewAngle: { azimuthDeg: 32, elevationDeg: 20, distanceMultiplier: 1.38 },
     specs: [
@@ -254,8 +260,7 @@ export const ELEMENT_DETAILS: Record<EditableElementId, ElementDetailInfo> = {
     subtitle: 'Jalur Kanan 7 Portal Lengkung Filosofi Benteng Tujuh Lapis Rokan Hulu',
     description:
       'Jalur kanan koridor penyambutan yang melengkapi poros sirkulasi pengunjung dari plaza depan menuju lapangan utama. Tujuh gerbang lengkung modern berskala temporer event (5,5 × 3,5 m, jarak 4 m) berdiri di atas lantai paving natural tanpa karpet merah, diperkuat ballast planter box hijau dan untaian lampu festoon hangat.',
-    conceptPhotoUrl: GENERATED_CONCEPT_PHOTOS.koridor7,
-    conceptPhotoCaption: 'Visualisasi Koridor 7 Gerbang Jalur Kanan dengan pencahayaan neon-LED biru-emas',
+    conceptPhotoCaption: 'Preview desain 3D Koridor 7 Gerbang Jalur Kanan dengan pencahayaan neon-LED biru-emas',
     builderZone: 'A',
     previewAngle: { azimuthDeg: -32, elevationDeg: 20, distanceMultiplier: 1.38 },
     specs: [
@@ -297,8 +302,7 @@ export const ELEMENT_DETAILS: Record<EditableElementId, ElementDetailInfo> = {
     subtitle: 'Gerbang Penyambutan Utama 3 Pilar (2 Bentang Portal) & 2 Kubah Putih Eksisting',
     description:
       'Main Gate setinggi ±8,5 meter dan lebar ±16,8 meter membungkus rangka besi eksisting tiga pilar menjadi dua bentang portal lebar ber-clearance ≥ 5,2 meter untuk kelancaran kendaraan protokol. Dua kubah putih eksisting pada menara kiri-kanan dipertahankan utuh, dipadukan fasia bercahaya bertuliskan "MTQ KE-45 TINGKAT PROVINSI RIAU TAHUN 2027" dan mahkota Selembayung emas di puncak tengah.',
-    conceptPhotoUrl: GENERATED_CONCEPT_PHOTOS.mainGate,
-    conceptPhotoCaption: 'Visualisasi Main Gate MTQ ke-45 Provinsi Riau dengan 2 kubah putih eksisting & ornamen Melayu',
+    conceptPhotoCaption: 'Preview desain 3D Main Gate MTQ ke-45 Provinsi Riau dengan 2 kubah putih eksisting & ornamen Melayu',
     builderZone: 'A',
     previewAngle: { azimuthDeg: 24, elevationDeg: 18, distanceMultiplier: 1.45 },
     specs: [
@@ -319,8 +323,7 @@ export const ELEMENT_DETAILS: Record<EditableElementId, ElementDetailInfo> = {
     subtitle: 'Landmark Bundaran Utama "Simpul Cahaya Al-Qur’an" dengan Air Mancur LED',
     description:
       'Penanda kedatangan ikonik di bundaran persimpangan menuju Main Gate dan Bazar UMKM. Kolam air mancur berdiameter 22 meter berbingkai cincin LED biru-emas menyemburkan pancaran air bercahaya mengelilingi patung simpul emas Melayu yang berputar pelan serta ikon Mushaf Al-Qur’an bercahaya di atas rehal ukir.',
-    conceptPhotoUrl: GENERATED_CONCEPT_PHOTOS.simpulCahaya,
-    conceptPhotoCaption: 'Visualisasi Landmark Air Mancur "Simpul Cahaya Al-Qur’an" di Bundaran Utama',
+    conceptPhotoCaption: 'Preview desain 3D Landmark Air Mancur "Simpul Cahaya Al-Qur’an" di Bundaran Utama',
     builderZone: 'D',
     previewAngle: { azimuthDeg: 36, elevationDeg: 24, distanceMultiplier: 1.42 },
     specs: [

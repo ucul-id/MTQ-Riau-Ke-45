@@ -11,6 +11,7 @@ import {
   HelpCircle,
   Image as ImageIcon,
   MapPin,
+  Maximize2,
   Move,
   Navigation,
   RotateCcw,
@@ -107,6 +108,7 @@ export function ElementDetailModal({
 }: ElementDetailModalProps) {
   const [visualTab, setVisualTab] = useState<DetailVisualTab>('3d');
   const [activeSlideIndex, setActiveSlideIndex] = useState(0);
+  const [lightboxOpen, setLightboxOpen] = useState(false);
   const [live3DThumb, setLive3DThumb] = useState<string | null>(null);
   const [uploadNotice, setUploadNotice] = useState<{
     tone: 'info' | 'warning' | 'error';
@@ -138,6 +140,7 @@ export function ElementDetailModal({
 
   useEffect(() => {
     setActiveSlideIndex(0);
+    setLightboxOpen(false);
     setUploadNotice(null);
     if (!elementId) return;
 
@@ -157,10 +160,24 @@ export function ElementDetailModal({
     };
   }, [elementId]);
 
+  const userPhotoList = elementId ? customPhotos[elementId] ?? [] : [];
+  const slideCount =
+    userPhotoList.length +
+    (elementId && ELEMENT_DETAILS[elementId]?.conceptPhotos?.length
+      ? ELEMENT_DETAILS[elementId].conceptPhotos!.length
+      : elementId && ELEMENT_DETAILS[elementId]?.conceptPhotoUrl
+        ? 1
+        : 0) +
+    (live3DThumb ? 1 : 0);
+
   useEffect(() => {
     if (!elementId) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
+        if (lightboxOpen) {
+          setLightboxOpen(false);
+          return;
+        }
         onClose();
         return;
       }
@@ -171,6 +188,14 @@ export function ElementDetailModal({
       ) {
         return;
       }
+      if (lightboxOpen) {
+        if (slideCount > 1 && e.key === 'ArrowLeft') {
+          setActiveSlideIndex((prev) => (prev - 1 + slideCount) % slideCount);
+        } else if (slideCount > 1 && e.key === 'ArrowRight') {
+          setActiveSlideIndex((prev) => (prev + 1) % slideCount);
+        }
+        return;
+      }
       if (e.key === 'ArrowLeft' && prevElement) {
         onSelectElement(prevElement.id);
       } else if (e.key === 'ArrowRight' && nextElement) {
@@ -179,15 +204,13 @@ export function ElementDetailModal({
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [elementId, onClose, onSelectElement, prevElement, nextElement]);
+  }, [elementId, lightboxOpen, slideCount, onClose, onSelectElement, prevElement, nextElement]);
 
   if (!elementId) return null;
 
   const meta = EDITABLE_ELEMENTS_BY_ID[elementId];
   const detail = ELEMENT_DETAILS[elementId];
   if (!meta || !detail) return null;
-
-  const userPhotoList = customPhotos[elementId] ?? [];
   const totalOffset = getTotalElementOffset(elementId, elementOffsets);
   const worldXZ: [number, number] = [
     meta.baseXZ[0] + totalOffset.dx,
@@ -207,7 +230,16 @@ export function ElementDetailModal({
       customIndex: idx,
     });
   });
-  if (detail.conceptPhotoUrl) {
+  if (detail.conceptPhotos && detail.conceptPhotos.length > 0) {
+    detail.conceptPhotos.forEach((photo, idx) => {
+      slides.push({
+        id: `concept-${idx}`,
+        src: photo.src,
+        caption: photo.caption,
+        source: 'concept',
+      });
+    });
+  } else if (detail.conceptPhotoUrl) {
     slides.push({
       id: 'concept',
       src: detail.conceptPhotoUrl,
@@ -226,6 +258,16 @@ export function ElementDetailModal({
 
   const safeSlideIdx = slides.length > 0 ? Math.min(activeSlideIndex, slides.length - 1) : 0;
   const activeSlide = slides[safeSlideIdx] ?? null;
+
+  const goPrevSlide = () => {
+    if (slides.length <= 1) return;
+    setActiveSlideIndex((prev) => (prev - 1 + slides.length) % slides.length);
+  };
+
+  const goNextSlide = () => {
+    if (slides.length <= 1) return;
+    setActiveSlideIndex((prev) => (prev + 1) % slides.length);
+  };
 
   const activeCustomModel = customModels[elementId] ?? null;
 
@@ -751,16 +793,74 @@ export function ElementDetailModal({
               </div>
             ) : (
               <div className="flex flex-1 flex-col gap-3">
-                <div className="relative aspect-[16/10] w-full overflow-hidden rounded-xl border border-[#26A6E8]/25 bg-[#0B1E3D]">
+                <div className="group relative aspect-[16/10] w-full overflow-hidden rounded-xl border border-[#26A6E8]/25 bg-[#0B1E3D]">
                   {activeSlide ? (
                     <>
-                      <img
-                        src={activeSlide.src}
-                        alt={activeSlide.caption}
-                        referrerPolicy="no-referrer"
-                        className="h-full w-full object-cover"
-                      />
-                      <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-[#061124]/92 via-[#061124]/50 to-transparent px-4 pt-10 pb-3">
+                      <button
+                        type="button"
+                        onClick={() => setLightboxOpen(true)}
+                        aria-label={`Lihat foto penuh: ${activeSlide.caption}`}
+                        className="block h-full w-full cursor-zoom-in focus-visible:outline-2 focus-visible:outline-[#F5C400]"
+                      >
+                        <img
+                          src={activeSlide.src}
+                          alt={activeSlide.caption}
+                          referrerPolicy="no-referrer"
+                          className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.015]"
+                        />
+                      </button>
+
+                      {/* Indikator jumlah slide & tombol Lihat Penuh */}
+                      <div className="pointer-events-none absolute inset-x-3 top-3 flex items-center justify-between gap-2">
+                        {slides.length > 1 ? (
+                          <span className="font-mono-num rounded-md bg-[#061124]/80 px-2 py-1 text-[11px] font-medium text-slate-100 backdrop-blur-sm">
+                            {safeSlideIdx + 1} / {slides.length}
+                          </span>
+                        ) : (
+                          <span />
+                        )}
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setLightboxOpen(true);
+                          }}
+                          className="pointer-events-auto inline-flex items-center gap-1.5 rounded-md border border-white/15 bg-[#061124]/80 px-2.5 py-1 text-[11px] font-medium text-slate-100 backdrop-blur-sm transition-colors hover:border-[#F5C400]/60 hover:bg-[#0B1E3D] hover:text-white cursor-pointer"
+                        >
+                          <Maximize2 className="h-3.5 w-3.5 text-[#F5C400]" />
+                          <span>Lihat Penuh</span>
+                        </button>
+                      </div>
+
+                      {/* Tombol Sebelumnya / Berikutnya di dalam bingkai foto */}
+                      {slides.length > 1 && (
+                        <>
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              goPrevSlide();
+                            }}
+                            aria-label="Foto sebelumnya"
+                            className="absolute top-1/2 left-2.5 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full border border-white/15 bg-[#061124]/75 text-white backdrop-blur-sm transition-colors hover:border-[#F5C400]/60 hover:bg-[#0D5EA6] cursor-pointer"
+                          >
+                            <ChevronLeft className="h-5 w-5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              goNextSlide();
+                            }}
+                            aria-label="Foto berikutnya"
+                            className="absolute top-1/2 right-2.5 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full border border-white/15 bg-[#061124]/75 text-white backdrop-blur-sm transition-colors hover:border-[#F5C400]/60 hover:bg-[#0D5EA6] cursor-pointer"
+                          >
+                            <ChevronRight className="h-5 w-5" />
+                          </button>
+                        </>
+                      )}
+
+                      <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-[#061124]/92 via-[#061124]/50 to-transparent px-4 pt-10 pb-3">
                         <div className="flex items-end justify-between gap-3">
                           <p className="text-xs text-slate-100">{activeSlide.caption}</p>
                           {isAdmin &&
@@ -768,11 +868,12 @@ export function ElementDetailModal({
                             typeof activeSlide.customIndex === 'number' && (
                               <button
                                 type="button"
-                                onClick={() => {
+                                onClick={(e) => {
+                                  e.stopPropagation();
                                   onRemoveCustomPhoto(elementId, activeSlide.customIndex!);
                                   setActiveSlideIndex(0);
                                 }}
-                                className="inline-flex items-center gap-1 rounded-md border border-red-400/40 bg-red-950/80 px-2 py-1 text-[11px] font-medium text-red-200 hover:bg-red-900 whitespace-nowrap cursor-pointer"
+                                className="pointer-events-auto inline-flex items-center gap-1 rounded-md border border-red-400/40 bg-red-950/80 px-2 py-1 text-[11px] font-medium text-red-200 hover:bg-red-900 whitespace-nowrap cursor-pointer"
                               >
                                 <Trash2 className="h-3 w-3" />
                                 <span>Hapus Foto</span>
@@ -919,6 +1020,132 @@ export function ElementDetailModal({
           </div>
         </div>
       </div>
+
+      {/* Mode Lihat Foto Penuh (Lightbox) — klik foto untuk langsung ke foto berikutnya */}
+      {lightboxOpen && activeSlide && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={`Tampilan penuh: ${activeSlide.caption}`}
+          className="fixed inset-0 z-[60] flex flex-col bg-[#03070F]/96 p-4 backdrop-blur-sm sm:p-6"
+          onClick={() => setLightboxOpen(false)}
+        >
+          {/* Baris Atas Lightbox */}
+          <div
+            className="flex items-center justify-between gap-4 pb-3"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="min-w-0">
+              <div className="flex items-center gap-2 text-xs text-slate-400">
+                <span className="font-semibold text-[#F5C400]">
+                  {meta.zone} · {meta.code}
+                </span>
+                <span aria-hidden="true">·</span>
+                <span className="font-mono-num text-slate-200">
+                  {safeSlideIdx + 1} / {slides.length}
+                </span>
+              </div>
+              <p className="mt-0.5 truncate text-sm font-medium text-white">
+                {activeSlide.caption}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setLightboxOpen(false)}
+              aria-label="Tutup tampilan foto penuh"
+              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-white/15 bg-white/8 text-slate-200 transition-colors hover:bg-white/18 hover:text-white cursor-pointer"
+            >
+              <X className="h-5 w-5" />
+            </button>
+          </div>
+
+          {/* Area Foto Penuh */}
+          <div className="relative flex min-h-0 flex-1 items-center justify-center">
+            {slides.length > 1 && (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  goPrevSlide();
+                }}
+                aria-label="Foto sebelumnya"
+                className="absolute left-2 z-10 flex h-11 w-11 items-center justify-center rounded-full border border-white/15 bg-[#0A1322]/85 text-white transition-colors hover:border-[#F5C400]/60 hover:bg-[#0D5EA6] cursor-pointer sm:left-4"
+              >
+                <ChevronLeft className="h-6 w-6" />
+              </button>
+            )}
+
+            <img
+              src={activeSlide.src}
+              alt={activeSlide.caption}
+              referrerPolicy="no-referrer"
+              onClick={(e) => {
+                e.stopPropagation();
+                if (slides.length > 1) {
+                  goNextSlide();
+                }
+              }}
+              title={
+                slides.length > 1
+                  ? 'Klik foto untuk lanjut ke foto berikutnya'
+                  : activeSlide.caption
+              }
+              className={`max-h-[76vh] max-w-[92vw] rounded-xl object-contain shadow-2xl select-none ${
+                slides.length > 1 ? 'cursor-pointer' : ''
+              }`}
+            />
+
+            {slides.length > 1 && (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  goNextSlide();
+                }}
+                aria-label="Foto berikutnya"
+                className="absolute right-2 z-10 flex h-11 w-11 items-center justify-center rounded-full border border-white/15 bg-[#0A1322]/85 text-white transition-colors hover:border-[#F5C400]/60 hover:bg-[#0D5EA6] cursor-pointer sm:right-4"
+              >
+                <ChevronRight className="h-6 w-6" />
+              </button>
+            )}
+          </div>
+
+          {/* Strip Thumbnail Bawah + Petunjuk Singkat */}
+          <div
+            className="mt-3 flex flex-col items-center gap-2"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {slides.length > 1 && (
+              <div className="flex max-w-full items-center gap-2 overflow-x-auto pb-1">
+                {slides.map((slide, idx) => (
+                  <button
+                    key={`lb-${slide.id}`}
+                    type="button"
+                    onClick={() => setActiveSlideIndex(idx)}
+                    className={`relative h-12 w-20 shrink-0 overflow-hidden rounded-lg border transition-all cursor-pointer ${
+                      idx === safeSlideIdx
+                        ? 'border-[#F5C400] ring-1 ring-[#F5C400]'
+                        : 'border-white/15 opacity-60 hover:opacity-100'
+                    }`}
+                  >
+                    <img
+                      src={slide.src}
+                      alt={slide.caption}
+                      referrerPolicy="no-referrer"
+                      className="h-full w-full object-cover"
+                    />
+                  </button>
+                ))}
+              </div>
+            )}
+            <p className="text-[11px] text-slate-400">
+              {slides.length > 1
+                ? 'Klik foto atau tekan panah kiri/kanan untuk berpindah · Tekan Esc untuk menutup'
+                : 'Klik area gelap atau tekan Esc untuk menutup'}
+            </p>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
