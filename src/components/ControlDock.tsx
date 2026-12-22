@@ -1,6 +1,8 @@
 import {
   Box,
   ChevronDown,
+  ChevronLeft,
+  ChevronRight,
   ChevronUp,
   Compass,
   Info,
@@ -11,7 +13,7 @@ import {
   Sunset,
   X,
 } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   CAMERA_PRESETS,
   CameraPreset,
@@ -70,7 +72,50 @@ export function ControlDock({
   onOpenElementDetail,
 }: ControlDockProps) {
   const [directoryOpen, setDirectoryOpen] = useState(false);
+  const [canScrollLeft, setCanScrollLeft] = useState(false);
+  const [canScrollRight, setCanScrollRight] = useState(false);
   const directoryRef = useRef<HTMLDivElement | null>(null);
+  const presetScrollRef = useRef<HTMLDivElement | null>(null);
+  const activePresetBtnRef = useRef<HTMLButtonElement | null>(null);
+
+  const updateScrollIndicators = useCallback(() => {
+    const el = presetScrollRef.current;
+    if (!el) {
+      setCanScrollLeft(false);
+      setCanScrollRight(false);
+      return;
+    }
+    const maxScroll = el.scrollWidth - el.clientWidth;
+    setCanScrollLeft(el.scrollLeft > 4);
+    setCanScrollRight(maxScroll - el.scrollLeft > 4);
+  }, []);
+
+  useEffect(() => {
+    if (dockCollapsed) return;
+    updateScrollIndicators();
+    const el = presetScrollRef.current;
+    if (!el) return;
+    const onScroll = () => updateScrollIndicators();
+    el.addEventListener('scroll', onScroll, { passive: true });
+    window.addEventListener('resize', updateScrollIndicators);
+    return () => {
+      el.removeEventListener('scroll', onScroll);
+      window.removeEventListener('resize', updateScrollIndicators);
+    };
+  }, [dockCollapsed, updateScrollIndicators]);
+
+  useEffect(() => {
+    if (dockCollapsed) return;
+    const el = presetScrollRef.current;
+    const btn = activePresetBtnRef.current;
+    if (el && btn && el.scrollWidth > el.clientWidth + 4) {
+      btn.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
+    }
+  }, [activePreset, dockCollapsed]);
+
+  const scrollPresetsBy = (delta: number) => {
+    presetScrollRef.current?.scrollBy({ left: delta, behavior: 'smooth' });
+  };
 
   const currentPreset: CameraPreset =
     CAMERA_PRESETS.find((p) => p.id === activePreset) ?? CAMERA_PRESETS[0];
@@ -377,27 +422,61 @@ export function ControlDock({
           </div>
 
           {/* Baris 2: Preset Fokus Kamera Kawasan */}
-          <div className="dock-scroll flex items-center gap-1 overflow-x-auto px-2.5 py-2">
-            {CAMERA_PRESETS.map((preset) => {
-              const isActive = preset.id === activePreset;
-              return (
+          <div className="relative px-2 py-2">
+            {canScrollLeft && (
+              <div className="pointer-events-none absolute inset-y-0 left-0 z-10 flex items-center rounded-bl-xl bg-gradient-to-r from-[#0A1322] via-[#0A1322]/90 to-transparent pr-5 pl-1.5">
                 <button
-                  key={preset.id}
                   type="button"
-                  onClick={() => {
-                    onHoverElement?.(null);
-                    onSelectPreset(preset.id);
-                  }}
-                  className={`shrink-0 rounded-lg px-3 py-1.5 text-xs font-medium whitespace-nowrap transition-colors cursor-pointer ${
-                    isActive
-                      ? 'bg-[#0D5EA6] text-white'
-                      : 'text-slate-300 hover:bg-white/8 hover:text-white'
-                  }`}
+                  onClick={() => scrollPresetsBy(-220)}
+                  aria-label="Geser preset ke kiri"
+                  className="pointer-events-auto flex h-7 w-7 items-center justify-center rounded-md border border-white/15 bg-[#0D1C33] text-slate-200 shadow-md transition-colors hover:border-[#F5C400]/50 hover:bg-[#0D5EA6] hover:text-white cursor-pointer"
                 >
-                  {preset.label}
+                  <ChevronLeft className="h-4 w-4" />
                 </button>
-              );
-            })}
+              </div>
+            )}
+
+            <div
+              ref={presetScrollRef}
+              className="flex items-center gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden lg:justify-between"
+            >
+              {CAMERA_PRESETS.map((preset) => {
+                const isActive = preset.id === activePreset;
+                return (
+                  <button
+                    key={preset.id}
+                    ref={isActive ? activePresetBtnRef : undefined}
+                    type="button"
+                    title={preset.label}
+                    aria-pressed={isActive}
+                    onClick={() => {
+                      onHoverElement?.(null);
+                      onSelectPreset(preset.id);
+                    }}
+                    className={`shrink-0 rounded-lg px-3 py-1.5 text-xs font-medium whitespace-nowrap transition-colors cursor-pointer ${
+                      isActive
+                        ? 'bg-[#0D5EA6] text-white shadow-sm'
+                        : 'text-slate-300 hover:bg-white/8 hover:text-white'
+                    }`}
+                  >
+                    {preset.shortLabel}
+                  </button>
+                );
+              })}
+            </div>
+
+            {canScrollRight && (
+              <div className="pointer-events-none absolute inset-y-0 right-0 z-10 flex items-center rounded-br-xl bg-gradient-to-l from-[#0A1322] via-[#0A1322]/90 to-transparent pr-1.5 pl-5">
+                <button
+                  type="button"
+                  onClick={() => scrollPresetsBy(220)}
+                  aria-label="Geser preset ke kanan"
+                  className="pointer-events-auto flex h-7 w-7 items-center justify-center rounded-md border border-white/15 bg-[#0D1C33] text-slate-200 shadow-md transition-colors hover:border-[#F5C400]/50 hover:bg-[#0D5EA6] hover:text-white cursor-pointer"
+                >
+                  <ChevronRight className="h-4 w-4" />
+                </button>
+              </div>
+            )}
           </div>
         </nav>
       )}
