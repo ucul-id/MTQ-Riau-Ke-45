@@ -4,6 +4,7 @@ import { ControlDock } from './components/ControlDock';
 import { CustomModelPatch, ElementDetailModal } from './components/ElementDetailModal';
 import { GoogleMapsView, ResolvedAnchorPlace } from './components/GoogleMapsView';
 import { HoverPhotoPreview, HoveredElementState } from './components/HoverPhotoPreview';
+import { IS_PUBLIC_READONLY } from './config/appMode';
 import { CameraPresetId, LightingMode } from './config/masterplanData';
 import {
   CustomModelRecord,
@@ -124,8 +125,12 @@ export function App() {
   const [adminModalOpen, setAdminModalOpen] = useState(false);
   const [quotaNotice, setQuotaNotice] = useState(false);
 
-  // Verifikasi ulang token sesi admin terhadap server saat aplikasi dibuka
+  // Verifikasi ulang token sesi admin terhadap server saat aplikasi dibuka (dilewati di mode publik hanya-lihat)
   useEffect(() => {
+    if (IS_PUBLIC_READONLY) {
+      setIsAdmin(false);
+      return;
+    }
     const token = readStoredAdminToken();
     if (!token) {
       setIsAdmin(false);
@@ -384,6 +389,7 @@ export function App() {
 
   const handleEditElementPosition = useCallback(
     (id: EditableElementId) => {
+      if (IS_PUBLIC_READONLY) return;
       if (!isAdmin) {
         setAdminModalOpen(true);
         return;
@@ -394,10 +400,12 @@ export function App() {
   );
 
   const handleRequestAdminUnlock = useCallback(() => {
+    if (IS_PUBLIC_READONLY) return;
     setAdminModalOpen(true);
   }, []);
 
   const handleAdminAuthenticated = useCallback((token: string) => {
+    if (IS_PUBLIC_READONLY) return;
     writeStoredAdminToken(token);
     setAdminToken(token);
     setIsAdmin(true);
@@ -405,7 +413,7 @@ export function App() {
 
   const handleLockAdmin = useCallback(() => {
     const token = adminToken ?? readStoredAdminToken();
-    if (token) {
+    if (!IS_PUBLIC_READONLY && token) {
       void fetch('/api/admin/logout', {
         method: 'POST',
         headers: { Authorization: `Bearer ${token}` },
@@ -430,7 +438,8 @@ export function App() {
         elementOffsets={elementOffsets}
         deletedElements={deletedElements}
         customModels={customModels}
-        isAdmin={isAdmin}
+        isAdmin={IS_PUBLIC_READONLY ? false : isAdmin}
+        hideAdminControls={IS_PUBLIC_READONLY}
         editRequest={editRequest}
         onToggleOrbitMode={handleToggleOrbitMode}
         onStopAutoRotate={handleStopAutoRotate}
@@ -507,11 +516,13 @@ export function App() {
         onEditElementPosition={handleEditElementPosition}
       />
 
-      <AdminLockModal
-        open={adminModalOpen}
-        onClose={() => setAdminModalOpen(false)}
-        onAuthenticated={handleAdminAuthenticated}
-      />
+      {!IS_PUBLIC_READONLY && (
+        <AdminLockModal
+          open={adminModalOpen}
+          onClose={() => setAdminModalOpen(false)}
+          onAuthenticated={handleAdminAuthenticated}
+        />
+      )}
     </main>
   );
 }

@@ -1,0 +1,23 @@
+{
+  "polygons": [],
+  "landmarks": [
+    { "id": "fb-hotel-sapadia", "name": "Hotel Sapadia Rokan Hulu", "lat": 0.896619, "lng": 100.311682, "widthM": 32, "depthM": 18, "heightM": 15.5, "rotDeg": 23, "category": "hotel", "roofStyle": "flat" },
+    { "id": "fb-gedung-daerah", "name": "Gedung Daerah", "lat": 0.894702, "lng": 100.312172, "widthM": 34, "depthM": 22, "heightM": 10.5, "rotDeg": 23, "category": "government", "roofStyle": "hip" },
+    { "id": "fb-dprd-rohul", "name": "Kantor DPRD Rokan Hulu", "lat": 0.893469, "lng": 100.313112, "widthM": 44, "depthM": 24, "heightM": 12.5, "rotDeg": 23, "category": "government", "roofStyle": "hip" },
+    { "id": "fb-kemenag", "name": "Kantor Kemenag Rokan Hulu", "lat": 0.894992, "lng": 100.306097, "widthM": 28, "depthM": 16, "heightM": 9.2, "rotDeg": 23, "category": "government", "roofStyle": "hip" },
+    { "id": "fb-smp-tahfizh", "name": "SMP Tahfizh", "lat": 0.896285, "lng": 100.306852, "widthM": 28, "depthM": 14, "heightM": 8.2, "rotDeg": 23, "category": "school", "roofStyle": "hip" },
+    { "id": "fb-diskominfo", "name": "Diskominfo Kab. Rokan Hulu", "lat": 0.895479, "lng": 100.305187, "widthM": 26, "depthM": 15, "heightM": 8.8, "rotDeg": 23, "category": "government", "roofStyle": "hip" },
+    { "id": "fb-dinsos", "name": "Dinas Sosial & Pemberdayaan Perempuan", "lat": 0.893659, "lng": 100.30508, "widthM": 26, "depthM": 15, "heightM": 8.5, "rotDeg": 23, "category": "government", "roofStyle": "hip" },
+    { "id": "fb-dishut", "name": "Dinas Kehutanan & Peternakan", "lat": 0.894921, "lng": 100.304168, "widthM": 26, "depthM": 14, "heightM": 8.5, "rotDeg": 23, "category": "government", "roofStyle": "hip" },
+    { "id": "fb-dispertan", "name": "Dinas Pertanian & Hortikultura", "lat": 0.896453, "lng": 100.303709, "widthM": 26, "depthM": 15, "heightM": 8.5, "rotDeg": 23, "category": "government", "roofStyle": "hip" },
+    { "id": "fb-disdikpora", "name": "Disdikpora Kab. Rokan Hulu", "lat": 0.897369, "lng": 100.303566, "widthM": 30, "depthM": 16, "heightM": 9.2, "rotDeg": 23, "category": "government", "roofStyle": "hip" },
+    { "id": "fb-dinkes", "name": "Dinas Kesehatan Kab. Rokan Hulu", "lat": 0.89844, "lng": 100.305005, "widthM": 28, "depthM": 16, "heightM": 9.0, "rotDeg": 23, "category": "government", "roofStyle": "hip" },
+    { "id": "fb-bpkad", "name": "BPKAD Kab. Rokan Hulu", "lat": 0.898714, "lng": 100.306051, "widthM": 26, "depthM": 15, "heightM": 9.0, "rotDeg": 23, "category": "government", "roofStyle": "hip" },
+    { "id": "fb-samsat", "name": "Samsat Pasir Pengaraian", "lat": 0.8986, "lng": 100.306659, "widthM": 24, "depthM": 14, "heightM": 8.5, "rotDeg": 23, "category": "government", "roofStyle": "hip" },
+    { "id": "fb-kantor-bupati", "name": "Kantor Bupati Rokan Hulu", "lat": 0.899818, "lng": 100.307261, "widthM": 56, "depthM": 26, "heightM": 14.5, "rotDeg": 23, "category": "government", "roofStyle": "hip" },
+    { "id": "fb-bappeda", "name": "Bappeda Kab. Rokan Hulu", "lat": 0.900355, "lng": 100.304847, "widthM": 30, "depthM": 16, "heightM": 9.5, "rotDeg": 23, "category": "government", "roofStyle": "hip" },
+    { "id": "fb-bank-mandiri", "name": "Bank Mandiri Pasir Pengaraian", "lat": 0.892289, "lng": 100.308193, "widthM": 18, "depthM": 13, "heightM": 8.5, "rotDeg": 23, "category": "commercial", "roofStyle": "flat" },
+    { "id": "fb-bank-riau", "name": "Bank Riau Kepri Pasir Pengaraian", "lat": 0.891383, "lng": 100.306798, "widthM": 20, "depthM": 14, "heightM": 9.2, "rotDeg": 23, "category": "commercial", "roofStyle": "flat" },
+    { "id": "fb-tugu-ratik", "name": "Tugu Ratik Togak", "lat": 0.894887, "lng": 100.311056, "widthM": 8, "depthM": 8, "heightM": 16.5, "rotDeg": 0, "category": "monument", "roofStyle": "spire" }
+  ]
+}

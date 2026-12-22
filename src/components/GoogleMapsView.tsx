@@ -76,6 +76,7 @@ interface GoogleMapsViewProps {
   deletedElements: EditableElementId[];
   customModels: CustomModelsMap;
   isAdmin: boolean;
+  hideAdminControls?: boolean;
   editRequest?: { id: EditableElementId; seq: number } | null;
   onToggleOrbitMode: () => void;
   onStopAutoRotate: () => void;
@@ -712,6 +713,7 @@ function InteractiveMasterplanMap({
   deletedElements,
   customModels,
   isAdmin,
+  hideAdminControls = false,
   editRequest,
   onToggleOrbitMode,
   onStopAutoRotate,
@@ -1355,61 +1357,62 @@ function InteractiveMasterplanMap({
           </div>
 
           {/* Panel Atur Posisi (khusus Mode Admin) & Tombol Kunci/Buka Admin */}
-          {isAdmin ? (
-            <>
+          {!hideAdminControls &&
+            (isAdmin ? (
+              <>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setCorrectionOpen((v) => !v);
+                    setLayersMenuOpen(false);
+                  }}
+                  className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold shadow-xl whitespace-nowrap transition-colors cursor-pointer ${
+                    effectiveCorrectionOpen
+                      ? 'border-[#F5C400] bg-[#F5C400] text-[#071324]'
+                      : 'border-white/12 bg-[#0A1322]/92 text-slate-100 hover:border-[#F5C400]/60 hover:text-white'
+                  }`}
+                >
+                  <SlidersHorizontal
+                    className={`h-3.5 w-3.5 ${
+                      effectiveCorrectionOpen ? 'text-[#071324]' : 'text-[#F5C400]'
+                    }`}
+                  />
+                  <span>Atur Posisi</span>
+                  {modifiedCount > 0 && (
+                    <span
+                      className={`font-mono-num text-[11px] font-bold ${
+                        effectiveCorrectionOpen ? 'text-[#071324]' : 'text-[#F5C400]'
+                      }`}
+                    >
+                      ({modifiedCount})
+                    </span>
+                  )}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={onLockAdmin}
+                  title="Kunci kembali Mode Admin ke tampilan hanya-lihat"
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-400/35 bg-[#0A1322]/92 px-3 py-2 text-xs font-medium text-emerald-300 shadow-xl whitespace-nowrap transition-colors hover:border-emerald-300/60 hover:bg-emerald-950/60 hover:text-emerald-200 cursor-pointer"
+                >
+                  <LockOpen className="h-3.5 w-3.5" />
+                  <span>Kunci Admin</span>
+                </button>
+              </>
+            ) : (
               <button
                 type="button"
                 onClick={() => {
-                  setCorrectionOpen((v) => !v);
                   setLayersMenuOpen(false);
+                  onRequestAdminUnlock();
                 }}
-                className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold shadow-xl whitespace-nowrap transition-colors cursor-pointer ${
-                  effectiveCorrectionOpen
-                    ? 'border-[#F5C400] bg-[#F5C400] text-[#071324]'
-                    : 'border-white/12 bg-[#0A1322]/92 text-slate-100 hover:border-[#F5C400]/60 hover:text-white'
-                }`}
+                title="Masuk Mode Admin (untuk edit posisi & unggah file)"
+                aria-label="Masuk Mode Admin"
+                className="flex h-[34px] w-[34px] items-center justify-center rounded-xl border border-white/12 bg-[#0A1322]/92 text-slate-400 shadow-xl transition-colors hover:border-white/25 hover:text-white cursor-pointer"
               >
-                <SlidersHorizontal
-                  className={`h-3.5 w-3.5 ${
-                    effectiveCorrectionOpen ? 'text-[#071324]' : 'text-[#F5C400]'
-                  }`}
-                />
-                <span>Atur Posisi</span>
-                {modifiedCount > 0 && (
-                  <span
-                    className={`font-mono-num text-[11px] font-bold ${
-                      effectiveCorrectionOpen ? 'text-[#071324]' : 'text-[#F5C400]'
-                    }`}
-                  >
-                    ({modifiedCount})
-                  </span>
-                )}
+                <Lock className="h-3.5 w-3.5" />
               </button>
-
-              <button
-                type="button"
-                onClick={onLockAdmin}
-                title="Kunci kembali Mode Admin ke tampilan hanya-lihat"
-                className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-400/35 bg-[#0A1322]/92 px-3 py-2 text-xs font-medium text-emerald-300 shadow-xl whitespace-nowrap transition-colors hover:border-emerald-300/60 hover:bg-emerald-950/60 hover:text-emerald-200 cursor-pointer"
-              >
-                <LockOpen className="h-3.5 w-3.5" />
-                <span>Kunci Admin</span>
-              </button>
-            </>
-          ) : (
-            <button
-              type="button"
-              onClick={() => {
-                setLayersMenuOpen(false);
-                onRequestAdminUnlock();
-              }}
-              title="Masuk Mode Admin (untuk edit posisi & unggah file)"
-              aria-label="Masuk Mode Admin"
-              className="flex h-[34px] w-[34px] items-center justify-center rounded-xl border border-white/12 bg-[#0A1322]/92 text-slate-400 shadow-xl transition-colors hover:border-white/25 hover:text-white cursor-pointer"
-            >
-              <Lock className="h-3.5 w-3.5" />
-            </button>
-          )}
+            ))}
         </div>
       </header>
 

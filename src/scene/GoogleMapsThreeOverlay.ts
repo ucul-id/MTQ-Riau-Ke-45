@@ -1,5 +1,6 @@
 /// <reference types="google.maps" />
 import * as THREE from 'three';
+import { IS_PUBLIC_READONLY } from '../config/appMode';
 import { LightingMode } from '../config/masterplanData';
 import { CustomModelsMap } from '../utils/customModelStore';
 import {
@@ -299,10 +300,23 @@ export class GoogleMapsThreeOverlay {
 
   private async loadSurroundingContext(): Promise<void> {
     try {
-      const res = await fetch('/api/surrounding-buildings');
-      if (!res.ok || this.disposed || !this.scene) return;
-      const payload = (await res.json()) as SurroundingContextPayload;
-      if (this.disposed || !this.scene) return;
+      const fetchJsonIfValid = async (url: string): Promise<SurroundingContextPayload | null> => {
+        try {
+          const res = await fetch(url);
+          const contentType = res.headers.get('content-type') ?? '';
+          if (!res.ok || !contentType.includes('application/json')) return null;
+          return (await res.json()) as SurroundingContextPayload;
+        } catch {
+          return null;
+        }
+      };
+
+      const payload = IS_PUBLIC_READONLY
+        ? await fetchJsonIfValid('/data/surrounding-buildings.json')
+        : (await fetchJsonIfValid('/api/surrounding-buildings')) ??
+          (await fetchJsonIfValid('/data/surrounding-buildings.json'));
+
+      if (!payload || this.disposed || !this.scene) return;
 
       if (this.surroundingHandle) {
         this.surroundingHandle.group.removeFromParent();
