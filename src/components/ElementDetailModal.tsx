@@ -469,10 +469,21 @@ export function ElementDetailModal({
         tone: 'info',
         text: successText,
       });
-    } catch {
+    } catch (err) {
+      let detailReason = '';
+      if (err instanceof Error) {
+        try {
+          const parsed = JSON.parse(err.message) as { error?: string };
+          detailReason = parsed.error ?? err.message;
+        } catch {
+          detailReason = err.message;
+        }
+      }
       setUploadNotice({
         tone: 'error',
-        text: 'Gagal menyimpan pengaturan foto default ke Firebase. Pastikan Firestore Rules terbaru (termasuk elementSettings) sudah dipublikasikan di tab Security.',
+        text: `Gagal menyimpan pengaturan foto default ke Firebase${
+          detailReason ? ` (${detailReason})` : ''
+        }. Pastikan isi firestore.rules terbaru (termasuk elementSettings) sudah dipublikasikan di tab Security.`,
       });
     } finally {
       setIsUpdatingDefaultPhotos(false);
