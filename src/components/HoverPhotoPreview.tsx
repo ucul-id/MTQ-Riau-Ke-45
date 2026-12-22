@@ -4,7 +4,7 @@ import {
   getCachedElement3DThumbnail,
   renderElement3DThumbnail,
 } from '../scene/elementPreviewStudio';
-import { CustomElementPhotosMap } from '../utils/elementPhotoStore';
+import { CloudPhotosByElement } from '../utils/cloudPhotoStore';
 import { EDITABLE_ELEMENTS_BY_ID, EditableElementId } from '../utils/georeference';
 
 export interface HoveredElementState {
@@ -15,7 +15,7 @@ export interface HoveredElementState {
 
 interface HoverPhotoPreviewProps {
   hovered: HoveredElementState | null;
-  customPhotos: CustomElementPhotosMap;
+  cloudPhotos: CloudPhotosByElement;
 }
 
 const CARD_WIDTH = 288;
@@ -45,7 +45,7 @@ function computeCardPosition(clientX: number, clientY: number): { left: number; 
 
 export const HoverPhotoPreview = memo(function HoverPhotoPreview({
   hovered,
-  customPhotos,
+  cloudPhotos,
 }: HoverPhotoPreviewProps) {
   const cardRef = useRef<HTMLDivElement | null>(null);
   const [liveThumb, setLiveThumb] = useState<string | null>(null);
@@ -54,7 +54,7 @@ export const HoverPhotoPreview = memo(function HoverPhotoPreview({
   const elementId = hovered?.id ?? null;
   const meta = elementId ? EDITABLE_ELEMENTS_BY_ID[elementId] : null;
   const detail = elementId ? ELEMENT_DETAILS[elementId] : null;
-  const userPhoto = elementId ? customPhotos[elementId]?.[0] ?? null : null;
+  const userPhoto = elementId ? cloudPhotos[elementId]?.[0]?.dataUrl ?? null : null;
   const conceptPhoto = detail?.conceptPhotoUrl ?? null;
 
   useEffect(() => {

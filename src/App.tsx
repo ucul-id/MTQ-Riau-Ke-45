@@ -1,11 +1,18 @@
+import { onAuthStateChanged, signOut } from 'firebase/auth';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { AdminLockModal } from './components/AdminLockModal';
 import { ControlDock } from './components/ControlDock';
 import { CustomModelPatch, ElementDetailModal } from './components/ElementDetailModal';
 import { GoogleMapsView, ResolvedAnchorPlace } from './components/GoogleMapsView';
 import { HoverPhotoPreview, HoveredElementState } from './components/HoverPhotoPreview';
-import { IS_PUBLIC_READONLY } from './config/appMode';
+import { auth, isAuthorizedAdmin, testConnection } from './config/firebase';
 import { CameraPresetId, LightingMode } from './config/masterplanData';
+import {
+  CloudPhotosByElement,
+  createCloudPhotoRecord,
+  deleteCloudPhotoRecord,
+  fetchAllCloudPhotos,
+} from './utils/cloudPhotoStore';
 import {
   CustomModelRecord,
   CustomModelsMap,
@@ -13,11 +20,6 @@ import {
   loadAllCustomModels,
   saveCustomModel,
 } from './utils/customModelStore';
-import {
-  CustomElementPhotosMap,
-  loadCustomElementPhotos,
-  saveCustomElementPhotos,
-} from './utils/elementPhotoStore';
 import {
   DEFAULT_SITE_AZIMUTH_DEG,
   EDITABLE_ELEMENTS_BY_ID,
@@ -29,7 +31,6 @@ import {
 } from './utils/georeference';
 
 const DEFAULT_ANCHOR_LOCATION: LatLngPoint = { lat: 0.895891, lng: 100.308449 };
-const ADMIN_TOKEN_STORAGE_KEY = 'mtq45_admin_session_token_v1';
 const OFFSETS_STORAGE_KEY = 'mtq45_element_offsets_v1';
 const DELETED_STORAGE_KEY = 'mtq45_deleted_elements_v1';
 const AZIMUTH_STORAGE_KEY = 'mtq45_site_azimuth_v1';
@@ -71,26 +72,6 @@ function loadStoredAzimuth(): number {
   }
 }
 
-function readStoredAdminToken(): string | null {
-  try {
-    return window.sessionStorage.getItem(ADMIN_TOKEN_STORAGE_KEY);
-  } catch {
-    return null;
-  }
-}
-
-function writeStoredAdminToken(token: string | null): void {
-  try {
-    if (token) {
-      window.sessionStorage.setItem(ADMIN_TOKEN_STORAGE_KEY, token);
-    } else {
-      window.sessionStorage.removeItem(ADMIN_TOKEN_STORAGE_KEY);
-    }
-  } catch {
-    // Abaikan kegagalan akses sessionStorage
-  }
-}
-
 export function App() {
   const [activePreset, setActivePreset] = useState<CameraPresetId>('master');
   const [flyTrigger, setFlyTrigger] = useState(0);
@@ -109,9 +90,7 @@ export function App() {
   );
   const [anchorLocation, setAnchorLocation] = useState<LatLngPoint>(DEFAULT_ANCHOR_LOCATION);
 
-  const [customPhotos, setCustomPhotos] = useState<CustomElementPhotosMap>(() =>
-    loadCustomElementPhotos(),
-  );
+  const [cloudPhotos, setCloudPhotos] = useState<CloudPhotosByElement>({});
   const [customModels, setCustomModels] = useState<CustomModelsMap>({});
 
   const [hoveredElement, setHoveredElement] = useState<HoveredElementState | null>(null);
@@ -120,48 +99,31 @@ export function App() {
     null,
   );
 
-  const [adminToken, setAdminToken] = useState<string | null>(() => readStoredAdminToken());
   const [isAdmin, setIsAdmin] = useState(false);
   const [adminModalOpen, setAdminModalOpen] = useState(false);
   const [quotaNotice, setQuotaNotice] = useState(false);
 
-  // Verifikasi ulang token sesi admin terhadap server saat aplikasi dibuka (dilewati di mode publik hanya-lihat)
+  // Uji koneksi Firestore & pantau status login Google Admin secara real-time
   useEffect(() => {
-    if (IS_PUBLIC_READONLY) {
-      setIsAdmin(false);
-      return;
-    }
-    const token = readStoredAdminToken();
-    if (!token) {
-      setIsAdmin(false);
-      return;
-    }
+    void testConnection();
+    const unsubscribe = onAuthStateChanged(auth, (user) => {
+      setIsAdmin(isAuthorizedAdmin(user));
+    });
+    return unsubscribe;
+  }, []);
 
+  // Muat seluruh foto desain publik dari Firestore sekali saat aplikasi dibuka
+  useEffect(() => {
     let active = true;
-    void fetch('/api/admin/status', {
-      cache: 'no-store',
-      headers: { Authorization: `Bearer ${token}` },
-    })
-      .then(async (res) => {
-        if (!res.ok) return { authenticated: false };
-        return (await res.json()) as { authenticated?: boolean };
-      })
-      .then((data) => {
-        if (!active) return;
-        if (data.authenticated) {
-          setAdminToken(token);
-          setIsAdmin(true);
-        } else {
-          writeStoredAdminToken(null);
-          setAdminToken(null);
-          setIsAdmin(false);
+    void fetchAllCloudPhotos()
+      .then((grouped) => {
+        if (active) {
+          setCloudPhotos(grouped);
         }
       })
       .catch(() => {
-        if (!active) return;
-        setIsAdmin(false);
+        // Jika Firestore Rules belum diaktifkan, foto konsep statis & 3D tetap tampil normal
       });
-
     return () => {
       active = false;
     };
@@ -301,36 +263,39 @@ export function App() {
     setAzimuthDeg(DEFAULT_SITE_AZIMUTH_DEG);
   }, [isAdmin]);
 
-  const handleAddCustomPhoto = useCallback(
-    (id: EditableElementId, dataUrl: string) => {
-      if (!isAdmin) return;
-      setCustomPhotos((prev) => {
+  const handleAddCloudPhoto = useCallback(
+    async (id: EditableElementId, dataUrl: string, caption?: string) => {
+      if (!isAdmin) {
+        throw new Error('Hanya admin yang dapat mengunggah foto.');
+      }
+      const created = await createCloudPhotoRecord(id, dataUrl, caption);
+      setCloudPhotos((prev) => {
         const existing = prev[id] ?? [];
-        const updated: CustomElementPhotosMap = {
+        return {
           ...prev,
-          [id]: [dataUrl, ...existing],
+          [id]: [created, ...existing],
         };
-        saveCustomElementPhotos(updated);
-        return updated;
       });
     },
     [isAdmin],
   );
 
-  const handleRemoveCustomPhoto = useCallback(
-    (id: EditableElementId, index: number) => {
-      if (!isAdmin) return;
-      setCustomPhotos((prev) => {
+  const handleRemoveCloudPhoto = useCallback(
+    async (id: EditableElementId, photoId: string) => {
+      if (!isAdmin) {
+        throw new Error('Hanya admin yang dapat menghapus foto.');
+      }
+      await deleteCloudPhotoRecord(photoId);
+      setCloudPhotos((prev) => {
         const existing = prev[id] ?? [];
-        const filtered = existing.filter((_, idx) => idx !== index);
-        const updated: CustomElementPhotosMap = { ...prev };
+        const filtered = existing.filter((p) => p.id !== photoId);
+        const next: CloudPhotosByElement = { ...prev };
         if (filtered.length > 0) {
-          updated[id] = filtered;
+          next[id] = filtered;
         } else {
-          delete updated[id];
+          delete next[id];
         }
-        saveCustomElementPhotos(updated);
-        return updated;
+        return next;
       });
     },
     [isAdmin],
@@ -389,7 +354,6 @@ export function App() {
 
   const handleEditElementPosition = useCallback(
     (id: EditableElementId) => {
-      if (IS_PUBLIC_READONLY) return;
       if (!isAdmin) {
         setAdminModalOpen(true);
         return;
@@ -400,31 +364,19 @@ export function App() {
   );
 
   const handleRequestAdminUnlock = useCallback(() => {
-    if (IS_PUBLIC_READONLY) return;
     setAdminModalOpen(true);
   }, []);
 
-  const handleAdminAuthenticated = useCallback((token: string) => {
-    if (IS_PUBLIC_READONLY) return;
-    writeStoredAdminToken(token);
-    setAdminToken(token);
-    setIsAdmin(true);
+  const handleAdminAuthenticated = useCallback(() => {
+    setIsAdmin(isAuthorizedAdmin(auth.currentUser));
   }, []);
 
   const handleLockAdmin = useCallback(() => {
-    const token = adminToken ?? readStoredAdminToken();
-    if (!IS_PUBLIC_READONLY && token) {
-      void fetch('/api/admin/logout', {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${token}` },
-      }).catch(() => {
-        // Sesi lokal tetap dicabut meski jaringan sementara terputus
-      });
-    }
-    writeStoredAdminToken(null);
-    setAdminToken(null);
+    void signOut(auth).catch(() => {
+      // Tetap kunci status lokal meski offline
+    });
     setIsAdmin(false);
-  }, [adminToken]);
+  }, []);
 
   return (
     <main className="relative h-screen w-screen overflow-hidden bg-[#071122] text-slate-100">
@@ -438,8 +390,8 @@ export function App() {
         elementOffsets={elementOffsets}
         deletedElements={deletedElements}
         customModels={customModels}
-        isAdmin={IS_PUBLIC_READONLY ? false : isAdmin}
-        hideAdminControls={IS_PUBLIC_READONLY}
+        isAdmin={isAdmin}
+        hideAdminControls={false}
         editRequest={editRequest}
         onToggleOrbitMode={handleToggleOrbitMode}
         onStopAutoRotate={handleStopAutoRotate}
@@ -493,7 +445,7 @@ export function App() {
       />
 
       {!detailElementId && (
-        <HoverPhotoPreview hovered={hoveredElement} customPhotos={customPhotos} />
+        <HoverPhotoPreview hovered={hoveredElement} cloudPhotos={cloudPhotos} />
       )}
 
       <ElementDetailModal
@@ -502,13 +454,13 @@ export function App() {
         geoTransform={geoTransform}
         elementOffsets={elementOffsets}
         deletedElements={deletedElements}
-        customPhotos={customPhotos}
+        cloudPhotos={cloudPhotos}
         customModels={customModels}
         isAdmin={isAdmin}
         onClose={() => setDetailElementId(null)}
         onSelectElement={setDetailElementId}
-        onAddCustomPhoto={handleAddCustomPhoto}
-        onRemoveCustomPhoto={handleRemoveCustomPhoto}
+        onAddCloudPhoto={handleAddCloudPhoto}
+        onRemoveCloudPhoto={handleRemoveCloudPhoto}
         onSaveCustomModel={handleSaveCustomModel}
         onUpdateCustomModel={handleUpdateCustomModel}
         onDeleteCustomModel={handleDeleteCustomModel}
@@ -516,13 +468,11 @@ export function App() {
         onEditElementPosition={handleEditElementPosition}
       />
 
-      {!IS_PUBLIC_READONLY && (
-        <AdminLockModal
-          open={adminModalOpen}
-          onClose={() => setAdminModalOpen(false)}
-          onAuthenticated={handleAdminAuthenticated}
-        />
-      )}
+      <AdminLockModal
+        open={adminModalOpen}
+        onClose={() => setAdminModalOpen(false)}
+        onAuthenticated={handleAdminAuthenticated}
+      />
     </main>
   );
 }

@@ -1,4 +1,8 @@
 {
+  "firestore": {
+    "database": "ai-studio-mtqke45provinsir-b9f3ca4d-ae20-4b47-90fd-fbdacd04efa6",
+    "rules": "firestore.rules"
+  },
   "hosting": {
     "public": "dist",
     "ignore": [

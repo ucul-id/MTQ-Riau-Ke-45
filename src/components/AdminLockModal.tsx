@@ -1,60 +1,44 @@
-import { AlertCircle, Eye, EyeOff, KeyRound, Lock, ShieldCheck, X } from 'lucide-react';
-import { FormEvent, useEffect, useRef, useState } from 'react';
+import { AlertCircle, ShieldCheck, X } from 'lucide-react';
+import { signInWithPopup, signOut } from 'firebase/auth';
+import { useEffect, useState } from 'react';
+import {
+  ADMIN_EMAIL,
+  auth,
+  googleProvider,
+  isAuthorizedAdmin,
+} from '../config/firebase';
 
 interface AdminLockModalProps {
   open: boolean;
   onClose: () => void;
-  onAuthenticated: (token: string) => void;
+  onAuthenticated: () => void;
 }
 
-type AdminStatusSource = 'env' | 'claimed' | 'unclaimed';
+function describeAuthError(err: unknown): string {
+  const code =
+    err && typeof err === 'object' && 'code' in err ? String((err as { code?: unknown }).code) : '';
+  if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
+    return 'Jendela login Google ditutup sebelum selesai.';
+  }
+  if (code === 'auth/popup-blocked') {
+    return 'Pop-up login diblokir oleh browser. Izinkan pop-up untuk situs ini lalu coba lagi.';
+  }
+  if (code === 'auth/unauthorized-domain') {
+    return 'Domain ini belum diizinkan di Firebase Console → Authentication → Settings → Authorized domains.';
+  }
+  if (code === 'auth/operation-not-allowed') {
+    return 'Metode login Google belum diaktifkan di Firebase Console → Authentication → Sign-in method.';
+  }
+  return 'Gagal masuk menggunakan akun Google. Periksa koneksi Anda lalu coba lagi.';
+}
 
 export function AdminLockModal({ open, onClose, onAuthenticated }: AdminLockModalProps) {
-  const [statusLoading, setStatusLoading] = useState(false);
-  const [source, setSource] = useState<AdminStatusSource | null>(null);
-  const [pin, setPin] = useState('');
-  const [confirmPin, setConfirmPin] = useState('');
-  const [showPin, setShowPin] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const inputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     if (!open) return;
-    let active = true;
-    setStatusLoading(true);
     setErrorMsg(null);
-    setPin('');
-    setConfirmPin('');
-    setShowPin(false);
-
-    void fetch('/api/admin/status', { cache: 'no-store' })
-      .then(async (res) => {
-        if (!res.ok) throw new Error('Gagal memeriksa status kunci admin.');
-        return (await res.json()) as { source?: AdminStatusSource };
-      })
-      .then((data) => {
-        if (!active) return;
-        setSource(data.source ?? 'env');
-      })
-      .catch(() => {
-        if (!active) return;
-        setSource('env');
-        setErrorMsg('Tidak dapat terhubung ke layanan verifikasi admin. Muat ulang halaman lalu coba lagi.');
-      })
-      .finally(() => {
-        if (!active) return;
-        setStatusLoading(false);
-        window.setTimeout(() => inputRef.current?.focus(), 40);
-      });
-
-    return () => {
-      active = false;
-    };
-  }, [open]);
-
-  useEffect(() => {
-    if (!open) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
     };
@@ -64,52 +48,22 @@ export function AdminLockModal({ open, onClose, onAuthenticated }: AdminLockModa
 
   if (!open) return null;
 
-  const isFirstRunSetup = source === 'unclaimed';
-
-  const handleSubmit = async (e: FormEvent) => {
-    e.preventDefault();
-    const trimmed = pin.trim();
-    if (trimmed.length < 4) {
-      setErrorMsg('PIN admin minimal 4 karakter.');
-      return;
-    }
-    if (isFirstRunSetup && trimmed !== confirmPin.trim()) {
-      setErrorMsg('Konfirmasi PIN tidak cocok.');
-      return;
-    }
-
+  const handleGoogleSignIn = async () => {
     setSubmitting(true);
     setErrorMsg(null);
-
     try {
-      const endpoint = isFirstRunSetup ? '/api/admin/claim' : '/api/admin/login';
-      const payload = isFirstRunSetup
-        ? { pin: trimmed, confirmPin: confirmPin.trim() }
-        : { pin: trimmed };
-
-      const res = await fetch(endpoint, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
-      });
-      const data = (await res.json()) as {
-        token?: string;
-        error?: string;
-        needsSetup?: boolean;
-      };
-
-      if (!res.ok || !data.token) {
-        if (data.needsSetup) {
-          setSource('unclaimed');
-        }
-        setErrorMsg(data.error ?? 'Verifikasi PIN gagal. Silakan coba lagi.');
+      const result = await signInWithPopup(auth, googleProvider);
+      if (!isAuthorizedAdmin(result.user)) {
+        await signOut(auth);
+        setErrorMsg(
+          `Akun ${result.user.email ?? 'ini'} tidak memiliki akses admin. Masuk menggunakan ${ADMIN_EMAIL}.`,
+        );
         return;
       }
-
-      onAuthenticated(data.token);
+      onAuthenticated();
       onClose();
-    } catch {
-      setErrorMsg('Gagal menghubungi server verifikasi. Periksa koneksi Anda.');
+    } catch (err) {
+      setErrorMsg(describeAuthError(err));
     } finally {
       setSubmitting(false);
     }
@@ -119,8 +73,8 @@ export function AdminLockModal({ open, onClose, onAuthenticated }: AdminLockModa
     <div
       role="dialog"
       aria-modal="true"
-      aria-label={isFirstRunSetup ? 'Buat PIN Mode Admin' : 'Masuk Mode Admin'}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-[#040912]/82 p-4"
+      aria-label="Masuk Mode Admin"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-[#040912]/82 p-4 backdrop-blur-xs"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
@@ -129,16 +83,14 @@ export function AdminLockModal({ open, onClose, onAuthenticated }: AdminLockModa
         <div className="flex items-center justify-between border-b border-white/10 px-5 py-4">
           <div className="flex items-center gap-2.5">
             <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#0D5EA6]/30 text-[#F5C400]">
-              {isFirstRunSetup ? <ShieldCheck className="h-4 w-4" /> : <Lock className="h-4 w-4" />}
+              <ShieldCheck className="h-4 w-4" />
             </div>
             <div>
               <h2 className="font-display text-sm font-semibold text-white">
-                {isFirstRunSetup ? 'Atur PIN Admin Pertama' : 'Buka Mode Admin'}
+                Buka Mode Admin
               </h2>
               <p className="text-[11px] text-slate-400">
-                {isFirstRunSetup
-                  ? 'Kunci akses edit posisi & unggah file'
-                  : 'Pengunjung lain tetap dalam mode hanya-lihat'}
+                Pengunjung publik tetap dalam mode hanya-lihat
               </p>
             </div>
           </div>
@@ -152,103 +104,60 @@ export function AdminLockModal({ open, onClose, onAuthenticated }: AdminLockModa
           </button>
         </div>
 
-        <form onSubmit={(e) => void handleSubmit(e)} className="space-y-4 p-5">
-          {statusLoading ? (
-            <div className="py-6 text-center text-xs text-slate-400">
-              Memeriksa status kunci admin...
+        <div className="space-y-4 p-5">
+          <p className="text-xs leading-relaxed text-slate-300">
+            Masuk dengan akun Google admin yang terdaftar untuk mengunggah dan menghapus foto
+            desain langsung ke database cloud Firebase (otomatis terlihat oleh semua pengunjung
+            publik).
+          </p>
+
+          <div className="rounded-lg border border-white/10 bg-[#050B14] px-3 py-2 text-[11px] text-slate-400">
+            Email admin: <span className="font-medium text-slate-200">{ADMIN_EMAIL}</span>
+          </div>
+
+          {errorMsg && (
+            <div className="flex items-start gap-2 rounded-lg border border-red-400/40 bg-red-950/40 px-3 py-2 text-xs text-red-200">
+              <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+              <span>{errorMsg}</span>
             </div>
-          ) : (
-            <>
-              <p className="text-xs leading-relaxed text-slate-300">
-                {isFirstRunSetup
-                  ? 'Buat PIN rahasia Anda untuk mengaktifkan akses edit posisi elemen, unggah model 3D SketchUp, dan pengelolaan foto desain.'
-                  : 'Masukkan PIN admin untuk mengaktifkan tombol Atur Posisi serta fitur unggah atau hapus foto dan model 3D.'}
-              </p>
-
-              <div className="space-y-3">
-                <div>
-                  <label
-                    htmlFor="admin-pin-input"
-                    className="mb-1.5 block text-[11px] font-medium text-slate-400"
-                  >
-                    {isFirstRunSetup ? 'PIN / Kata Sandi Admin Baru' : 'PIN / Kata Sandi Admin'}
-                  </label>
-                  <div className="relative">
-                    <KeyRound className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-slate-500" />
-                    <input
-                      ref={inputRef}
-                      id="admin-pin-input"
-                      type={showPin ? 'text' : 'password'}
-                      autoComplete={isFirstRunSetup ? 'new-password' : 'current-password'}
-                      value={pin}
-                      onChange={(e) => setPin(e.target.value)}
-                      placeholder="Minimal 4 karakter"
-                      className="w-full rounded-lg border border-white/12 bg-[#050B14] py-2 pr-9 pl-9 text-xs text-white placeholder-slate-500 focus:border-[#26A6E8] focus:outline-none"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setShowPin((v) => !v)}
-                      aria-label={showPin ? 'Sembunyikan PIN' : 'Tampilkan PIN'}
-                      className="absolute top-1/2 right-2.5 -translate-y-1/2 text-slate-400 hover:text-white cursor-pointer"
-                    >
-                      {showPin ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
-                    </button>
-                  </div>
-                </div>
-
-                {isFirstRunSetup && (
-                  <div>
-                    <label
-                      htmlFor="admin-pin-confirm"
-                      className="mb-1.5 block text-[11px] font-medium text-slate-400"
-                    >
-                      Konfirmasi PIN Admin
-                    </label>
-                    <input
-                      id="admin-pin-confirm"
-                      type={showPin ? 'text' : 'password'}
-                      autoComplete="new-password"
-                      value={confirmPin}
-                      onChange={(e) => setConfirmPin(e.target.value)}
-                      placeholder="Ulangi PIN yang sama"
-                      className="w-full rounded-lg border border-white/12 bg-[#050B14] px-3 py-2 text-xs text-white placeholder-slate-500 focus:border-[#26A6E8] focus:outline-none"
-                    />
-                  </div>
-                )}
-              </div>
-
-              {errorMsg && (
-                <div className="flex items-start gap-2 rounded-lg border border-red-400/40 bg-red-950/40 px-3 py-2 text-xs text-red-200">
-                  <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-                  <span>{errorMsg}</span>
-                </div>
-              )}
-
-              <div className="flex items-center justify-end gap-2 border-t border-white/10 pt-3.5">
-                <button
-                  type="button"
-                  onClick={onClose}
-                  className="rounded-lg px-3 py-2 text-xs font-medium text-slate-300 transition-colors hover:bg-white/8 hover:text-white cursor-pointer"
-                >
-                  Batal
-                </button>
-                <button
-                  type="submit"
-                  disabled={submitting || pin.trim().length < 4}
-                  className="inline-flex items-center gap-1.5 rounded-lg bg-[#F5C400] px-4 py-2 text-xs font-semibold text-[#071324] transition-colors hover:bg-[#FFD633] disabled:opacity-50 cursor-pointer"
-                >
-                  <span>
-                    {submitting
-                      ? 'Memverifikasi...'
-                      : isFirstRunSetup
-                        ? 'Simpan & Buka Admin'
-                        : 'Buka Mode Admin'}
-                  </span>
-                </button>
-              </div>
-            </>
           )}
-        </form>
+
+          <div className="flex items-center justify-end gap-2 border-t border-white/10 pt-3.5">
+            <button
+              type="button"
+              onClick={onClose}
+              className="rounded-lg px-3 py-2 text-xs font-medium text-slate-300 transition-colors hover:bg-white/8 hover:text-white cursor-pointer"
+            >
+              Batal
+            </button>
+            <button
+              type="button"
+              disabled={submitting}
+              onClick={() => void handleGoogleSignIn()}
+              className="inline-flex items-center justify-center gap-2 rounded-lg bg-white px-4 py-2 text-xs font-semibold text-slate-900 transition-colors hover:bg-slate-100 disabled:opacity-60 cursor-pointer"
+            >
+              <svg viewBox="0 0 24 24" className="h-4 w-4 shrink-0" aria-hidden="true">
+                <path
+                  fill="#4285F4"
+                  d="M23.49 12.27c0-.8-.07-1.57-.2-2.31H12v4.37h6.44a5.5 5.5 0 0 1-2.39 3.61v3h3.87c2.26-2.09 3.57-5.17 3.57-8.67Z"
+                />
+                <path
+                  fill="#34A853"
+                  d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.87-3c-1.07.72-2.44 1.15-4.06 1.15-3.13 0-5.78-2.11-6.73-4.96H1.27v3.09A12 12 0 0 0 12 24Z"
+                />
+                <path
+                  fill="#FBBC05"
+                  d="M5.27 14.28A7.2 7.2 0 0 1 4.9 12c0-.79.14-1.56.37-2.28V6.63H1.27A12 12 0 0 0 0 12c0 1.94.46 3.77 1.27 5.37l4-3.09Z"
+                />
+                <path
+                  fill="#EA4335"
+                  d="M12 4.77c1.76 0 3.34.61 4.58 1.8l3.44-3.44C17.95 1.19 15.24 0 12 0A12 12 0 0 0 1.27 6.63l4 3.09c.95-2.85 3.6-4.95 6.73-4.95Z"
+                />
+              </svg>
+              <span>{submitting ? 'Memverifikasi...' : 'Masuk dengan Google'}</span>
+            </button>
+          </div>
+        </div>
       </div>
     </div>
   );

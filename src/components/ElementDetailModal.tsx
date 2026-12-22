@@ -39,9 +39,9 @@ import {
   formatFileSize,
 } from '../utils/customModelStore';
 import {
-  compressImageFileToDataUrl,
-  CustomElementPhotosMap,
-} from '../utils/elementPhotoStore';
+  CloudPhotosByElement,
+  compressImageFileForFirestore,
+} from '../utils/cloudPhotoStore';
 import {
   EDITABLE_ELEMENTS,
   EDITABLE_ELEMENTS_BY_ID,
@@ -63,13 +63,13 @@ interface ElementDetailModalProps {
   geoTransform: SiteGeoTransform | null;
   elementOffsets: ElementOffsetMap;
   deletedElements: EditableElementId[];
-  customPhotos: CustomElementPhotosMap;
+  cloudPhotos: CloudPhotosByElement;
   customModels: CustomModelsMap;
   isAdmin: boolean;
   onClose: () => void;
   onSelectElement: (id: EditableElementId) => void;
-  onAddCustomPhoto: (id: EditableElementId, dataUrl: string) => void;
-  onRemoveCustomPhoto: (id: EditableElementId, index: number) => void;
+  onAddCloudPhoto: (id: EditableElementId, dataUrl: string, caption?: string) => Promise<void>;
+  onRemoveCloudPhoto: (id: EditableElementId, photoId: string) => Promise<void>;
   onSaveCustomModel: (record: CustomModelRecord) => Promise<void>;
   onUpdateCustomModel: (id: EditableElementId, patch: CustomModelPatch) => Promise<void>;
   onDeleteCustomModel: (id: EditableElementId) => Promise<void>;
@@ -84,7 +84,7 @@ interface GallerySlide {
   src: string;
   caption: string;
   source: 'custom' | 'concept' | 'render3d';
-  customIndex?: number;
+  cloudPhotoId?: string;
 }
 
 export function ElementDetailModal({
@@ -93,13 +93,13 @@ export function ElementDetailModal({
   geoTransform,
   elementOffsets,
   deletedElements,
-  customPhotos,
+  cloudPhotos,
   customModels,
   isAdmin,
   onClose,
   onSelectElement,
-  onAddCustomPhoto,
-  onRemoveCustomPhoto,
+  onAddCloudPhoto,
+  onRemoveCloudPhoto,
   onSaveCustomModel,
   onUpdateCustomModel,
   onDeleteCustomModel,
@@ -115,6 +115,8 @@ export function ElementDetailModal({
     text: string;
   } | null>(null);
   const [isParsingModel, setIsParsingModel] = useState(false);
+  const [isUploadingPhoto, setIsUploadingPhoto] = useState(false);
+  const [isDeletingPhoto, setIsDeletingPhoto] = useState(false);
   const [showSketchUpGuide, setShowSketchUpGuide] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const modelInputRef = useRef<HTMLInputElement | null>(null);
@@ -160,7 +162,7 @@ export function ElementDetailModal({
     };
   }, [elementId]);
 
-  const userPhotoList = elementId ? customPhotos[elementId] ?? [] : [];
+  const userPhotoList = elementId ? cloudPhotos[elementId] ?? [] : [];
   const slideCount =
     userPhotoList.length +
     (elementId && ELEMENT_DETAILS[elementId]?.conceptPhotos?.length
@@ -221,13 +223,13 @@ export function ElementDetailModal({
     : null;
 
   const slides: GallerySlide[] = [];
-  userPhotoList.forEach((src, idx) => {
+  userPhotoList.forEach((photo) => {
     slides.push({
-      id: `custom-${idx}`,
-      src,
-      caption: `Foto Desain Unggahan #${idx + 1} · ${meta.title}`,
+      id: `cloud-${photo.id}`,
+      src: photo.dataUrl,
+      caption: photo.caption || `Foto Desain · ${meta.title}`,
       source: 'custom',
-      customIndex: idx,
+      cloudPhotoId: photo.id,
     });
   });
   if (detail.conceptPhotos && detail.conceptPhotos.length > 0) {
@@ -278,13 +280,20 @@ export function ElementDetailModal({
     }
     const files = e.target.files;
     if (!files || files.length === 0) return;
+    setIsUploadingPhoto(true);
+    setUploadNotice(null);
     try {
       let added = 0;
       for (let i = 0; i < files.length; i++) {
         const file = files[i];
         if (!file.type.startsWith('image/')) continue;
-        const dataUrl = await compressImageFileToDataUrl(file);
-        onAddCustomPhoto(elementId, dataUrl);
+        const dataUrl = await compressImageFileForFirestore(file);
+        const defaultName = file.name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ').trim();
+        await onAddCloudPhoto(
+          elementId,
+          dataUrl,
+          defaultName ? `${defaultName} · ${meta.title}` : `Foto Desain · ${meta.title}`,
+        );
         added += 1;
       }
       if (added > 0) {
@@ -292,15 +301,20 @@ export function ElementDetailModal({
         setActiveSlideIndex(0);
         setUploadNotice({
           tone: 'info',
-          text: `${added} foto desain ditambahkan dan aktif sebagai foto hover elemen ini.`,
+          text: `${added} foto berhasil disimpan ke database cloud Firebase dan langsung terlihat oleh semua pengunjung publik.`,
         });
       }
-    } catch {
+    } catch (err) {
+      const reason =
+        err instanceof Error && !err.message.startsWith('{')
+          ? err.message
+          : 'Gagal menyimpan foto ke Firebase. Pastikan Firestore Rules sudah terpasang dan akun Google Anda adalah admin.';
       setUploadNotice({
         tone: 'error',
-        text: 'Gagal memproses gambar. Pastikan format JPG, PNG, atau WebP.',
+        text: reason,
       });
     } finally {
+      setIsUploadingPhoto(false);
       e.target.value = '';
     }
   };
@@ -379,13 +393,47 @@ export function ElementDetailModal({
 
   const handleCaptureFrom3D = (dataUrl: string) => {
     if (!isAdmin) return;
-    onAddCustomPhoto(elementId, dataUrl);
-    setVisualTab('gallery');
-    setActiveSlideIndex(0);
-    setUploadNotice({
-      tone: 'info',
-      text: 'Sudut pandang 3D disimpan sebagai foto utama elemen ini.',
-    });
+    setIsUploadingPhoto(true);
+    setUploadNotice(null);
+    void onAddCloudPhoto(elementId, dataUrl, `Tangkapan 3D · ${meta.title}`)
+      .then(() => {
+        setVisualTab('gallery');
+        setActiveSlideIndex(0);
+        setUploadNotice({
+          tone: 'info',
+          text: 'Sudut pandang 3D disimpan permanen ke database cloud Firebase sebagai foto utama elemen ini.',
+        });
+      })
+      .catch(() => {
+        setUploadNotice({
+          tone: 'error',
+          text: 'Gagal menyimpan tangkapan 3D ke Firebase. Pastikan Firestore Rules sudah terpasang.',
+        });
+      })
+      .finally(() => {
+        setIsUploadingPhoto(false);
+      });
+  };
+
+  const handleDeleteCloudSlide = async (cloudPhotoId: string) => {
+    if (!isAdmin || isDeletingPhoto) return;
+    setIsDeletingPhoto(true);
+    setUploadNotice(null);
+    try {
+      await onRemoveCloudPhoto(elementId, cloudPhotoId);
+      setActiveSlideIndex(0);
+      setUploadNotice({
+        tone: 'info',
+        text: 'Foto berhasil dihapus dari database cloud Firebase.',
+      });
+    } catch {
+      setUploadNotice({
+        tone: 'error',
+        text: 'Gagal menghapus foto dari Firebase.',
+      });
+    } finally {
+      setIsDeletingPhoto(false);
+    }
   };
 
   return (
@@ -523,11 +571,12 @@ export function ElementDetailModal({
                   />
                   <button
                     type="button"
+                    disabled={isUploadingPhoto}
                     onClick={() => fileInputRef.current?.click()}
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-white/15 bg-[#0B1E3D] px-2.5 py-1.5 text-xs font-medium text-slate-200 hover:bg-white/10 hover:text-white whitespace-nowrap transition-colors cursor-pointer"
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-white/15 bg-[#0B1E3D] px-2.5 py-1.5 text-xs font-medium text-slate-200 hover:bg-white/10 hover:text-white whitespace-nowrap transition-colors disabled:opacity-50 cursor-pointer"
                   >
                     <Upload className="h-3.5 w-3.5 text-[#7DD3FC]" />
-                    <span>Unggah Foto</span>
+                    <span>{isUploadingPhoto ? 'Mengunggah...' : 'Unggah Foto'}</span>
                   </button>
                 </div>
               )}
@@ -865,18 +914,18 @@ export function ElementDetailModal({
                           <p className="text-xs text-slate-100">{activeSlide.caption}</p>
                           {isAdmin &&
                             activeSlide.source === 'custom' &&
-                            typeof activeSlide.customIndex === 'number' && (
+                            Boolean(activeSlide.cloudPhotoId) && (
                               <button
                                 type="button"
+                                disabled={isDeletingPhoto}
                                 onClick={(e) => {
                                   e.stopPropagation();
-                                  onRemoveCustomPhoto(elementId, activeSlide.customIndex!);
-                                  setActiveSlideIndex(0);
+                                  void handleDeleteCloudSlide(activeSlide.cloudPhotoId!);
                                 }}
-                                className="pointer-events-auto inline-flex items-center gap-1 rounded-md border border-red-400/40 bg-red-950/80 px-2 py-1 text-[11px] font-medium text-red-200 hover:bg-red-900 whitespace-nowrap cursor-pointer"
+                                className="pointer-events-auto inline-flex items-center gap-1 rounded-md border border-red-400/40 bg-red-950/80 px-2 py-1 text-[11px] font-medium text-red-200 hover:bg-red-900 whitespace-nowrap disabled:opacity-50 cursor-pointer"
                               >
                                 <Trash2 className="h-3 w-3" />
-                                <span>Hapus Foto</span>
+                                <span>{isDeletingPhoto ? 'Menghapus...' : 'Hapus Foto'}</span>
                               </button>
                             )}
                         </div>
