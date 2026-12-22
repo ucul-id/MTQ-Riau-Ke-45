@@ -7,14 +7,50 @@ import {
   limit,
   query,
   serverTimestamp,
+  setDoc,
   Timestamp,
 } from 'firebase/firestore';
+import { ELEMENT_DETAILS } from '../config/elementDetails';
 import { auth, db, handleFirestoreError, OperationType } from '../config/firebase';
 import { EDITABLE_ELEMENTS_BY_ID, EditableElementId } from './georeference';
 
 export const ELEMENT_PHOTOS_COLLECTION = 'elementPhotos';
+export const ELEMENT_SETTINGS_COLLECTION = 'elementSettings';
+export const RENDER_3D_PHOTO_KEY = '__render3d__';
 export const MAX_DATA_URL_LENGTH = 700_000;
 export const MAX_CAPTION_LENGTH = 240;
+export const MAX_HIDDEN_KEYS = 50;
+export const MAX_HIDDEN_KEY_LENGTH = 256;
+
+export interface DefaultPhotoEntry {
+  key: string;
+  src: string;
+  caption: string;
+}
+
+export type HiddenDefaultPhotosByElement = Partial<Record<EditableElementId, string[]>>;
+
+export function getDefaultConceptPhotos(elementId: EditableElementId): DefaultPhotoEntry[] {
+  const detail = ELEMENT_DETAILS[elementId];
+  if (!detail) return [];
+  if (detail.conceptPhotos && detail.conceptPhotos.length > 0) {
+    return detail.conceptPhotos.map((photo) => ({
+      key: photo.src,
+      src: photo.src,
+      caption: photo.caption,
+    }));
+  }
+  if (detail.conceptPhotoUrl) {
+    return [
+      {
+        key: detail.conceptPhotoUrl,
+        src: detail.conceptPhotoUrl,
+        caption: detail.conceptPhotoCaption,
+      },
+    ];
+  }
+  return [];
+}
 
 export interface CloudElementPhoto {
   id: string;
@@ -206,5 +242,75 @@ export async function deleteCloudPhotoRecord(photoId: string): Promise<void> {
     await deleteDoc(doc(db, ELEMENT_PHOTOS_COLLECTION, photoId));
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+export async function fetchAllHiddenDefaultPhotos(): Promise<HiddenDefaultPhotosByElement> {
+  const path = ELEMENT_SETTINGS_COLLECTION;
+  try {
+    const q = query(collection(db, path), limit(100));
+    const snapshot = await getDocs(q);
+    const result: HiddenDefaultPhotosByElement = {};
+
+    snapshot.forEach((docSnap) => {
+      if (!isValidElementId(docSnap.id)) return;
+      const data = docSnap.data() as Record<string, unknown>;
+      const rawList = data.hiddenDefaultPhotos;
+      if (!Array.isArray(rawList)) return;
+
+      const cleaned = rawList
+        .filter(
+          (item): item is string =>
+            typeof item === 'string' &&
+            item.length > 0 &&
+            item.length <= MAX_HIDDEN_KEY_LENGTH,
+        )
+        .slice(0, MAX_HIDDEN_KEYS);
+
+      if (cleaned.length > 0) {
+        result[docSnap.id] = Array.from(new Set(cleaned));
+      }
+    });
+
+    return result;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, path);
+  }
+}
+
+export async function saveHiddenDefaultPhotos(
+  elementId: EditableElementId,
+  hiddenKeys: string[],
+): Promise<string[]> {
+  const uid = auth.currentUser?.uid;
+  if (!uid) {
+    throw new Error('Silakan masuk sebagai admin terlebih dahulu untuk mengubah pengaturan foto default.');
+  }
+  if (!isValidElementId(elementId)) {
+    throw new Error('ID elemen tidak valid.');
+  }
+
+  const sanitizedKeys = Array.from(
+    new Set(
+      hiddenKeys.filter(
+        (item): item is string =>
+          typeof item === 'string' &&
+          item.length > 0 &&
+          item.length <= MAX_HIDDEN_KEY_LENGTH,
+      ),
+    ),
+  ).slice(0, MAX_HIDDEN_KEYS);
+
+  const path = `${ELEMENT_SETTINGS_COLLECTION}/${elementId}`;
+  try {
+    await setDoc(doc(db, ELEMENT_SETTINGS_COLLECTION, elementId), {
+      elementId,
+      hiddenDefaultPhotos: sanitizedKeys,
+      ownerId: uid,
+      updatedAt: serverTimestamp(),
+    });
+    return sanitizedKeys;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
   }
 }

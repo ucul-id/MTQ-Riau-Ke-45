@@ -74,5 +74,44 @@ service cloud.firestore {
       allow delete: if isVerifiedAdmin()
         && isValidId(photoId);
     }
+
+    function isValidElementSettings(data, elementId) {
+      return data.keys().hasAll(['elementId', 'hiddenDefaultPhotos', 'ownerId', 'updatedAt'])
+        && data.keys().hasOnly(['elementId', 'hiddenDefaultPhotos', 'ownerId', 'updatedAt'])
+        && data.elementId is string
+        && data.elementId == elementId
+        && data.elementId.size() > 0
+        && data.elementId.size() <= 64
+        && data.hiddenDefaultPhotos is list
+        && data.hiddenDefaultPhotos.size() <= 50
+        && data.ownerId is string
+        && data.ownerId.size() > 0
+        && data.ownerId.size() <= 128
+        && data.ownerId == request.auth.uid
+        && data.updatedAt is timestamp;
+    }
+
+    // Pengaturan tampilan foto default per elemen (tanpa PII):
+    // - Publik dapat membaca agar foto default yang dihapus admin ikut tersembunyi
+    // - Hanya admin terverifikasi (alfiandreansyah.co.id@gmail.com) yang boleh mengubah
+    match /elementSettings/{elementId} {
+      allow get: if isValidId(elementId);
+      allow list: if request.query.limit <= 100;
+
+      allow create: if isVerifiedAdmin()
+        && isValidId(elementId)
+        && isValidElementSettings(incoming(), elementId)
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedAdmin()
+        && isValidId(elementId)
+        && isValidElementSettings(incoming(), elementId)
+        && incoming().diff(existing()).affectedKeys().hasOnly(['hiddenDefaultPhotos', 'ownerId', 'updatedAt'])
+        && incoming().elementId == existing().elementId
+        && incoming().updatedAt == request.time;
+
+      allow delete: if isVerifiedAdmin()
+        && isValidId(elementId);
+    }
   }
 }

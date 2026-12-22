@@ -12,6 +12,9 @@ import {
   createCloudPhotoRecord,
   deleteCloudPhotoRecord,
   fetchAllCloudPhotos,
+  fetchAllHiddenDefaultPhotos,
+  HiddenDefaultPhotosByElement,
+  saveHiddenDefaultPhotos,
 } from './utils/cloudPhotoStore';
 import {
   CustomModelRecord,
@@ -91,6 +94,7 @@ export function App() {
   const [anchorLocation, setAnchorLocation] = useState<LatLngPoint>(DEFAULT_ANCHOR_LOCATION);
 
   const [cloudPhotos, setCloudPhotos] = useState<CloudPhotosByElement>({});
+  const [hiddenDefaultPhotos, setHiddenDefaultPhotos] = useState<HiddenDefaultPhotosByElement>({});
   const [customModels, setCustomModels] = useState<CustomModelsMap>({});
 
   const [hoveredElement, setHoveredElement] = useState<HoveredElementState | null>(null);
@@ -112,7 +116,7 @@ export function App() {
     return unsubscribe;
   }, []);
 
-  // Muat seluruh foto desain publik dari Firestore sekali saat aplikasi dibuka
+  // Muat seluruh foto desain publik & pengaturan foto default dari Firestore sekali saat aplikasi dibuka
   useEffect(() => {
     let active = true;
     void fetchAllCloudPhotos()
@@ -123,6 +127,15 @@ export function App() {
       })
       .catch(() => {
         // Jika Firestore Rules belum diaktifkan, foto konsep statis & 3D tetap tampil normal
+      });
+    void fetchAllHiddenDefaultPhotos()
+      .then((settings) => {
+        if (active) {
+          setHiddenDefaultPhotos(settings);
+        }
+      })
+      .catch(() => {
+        // Jika aturan koleksi elementSettings belum dipublikasikan, tampilkan default apa adanya
       });
     return () => {
       active = false;
@@ -301,6 +314,25 @@ export function App() {
     [isAdmin],
   );
 
+  const handleUpdateHiddenDefaultPhotos = useCallback(
+    async (id: EditableElementId, nextHiddenKeys: string[]) => {
+      if (!isAdmin) {
+        throw new Error('Hanya admin yang dapat mengubah pengaturan foto default.');
+      }
+      const savedKeys = await saveHiddenDefaultPhotos(id, nextHiddenKeys);
+      setHiddenDefaultPhotos((prev) => {
+        const next: HiddenDefaultPhotosByElement = { ...prev };
+        if (savedKeys.length > 0) {
+          next[id] = savedKeys;
+        } else {
+          delete next[id];
+        }
+        return next;
+      });
+    },
+    [isAdmin],
+  );
+
   const handleSaveCustomModel = useCallback(
     async (record: CustomModelRecord) => {
       if (!isAdmin) return;
@@ -445,7 +477,11 @@ export function App() {
       />
 
       {!detailElementId && (
-        <HoverPhotoPreview hovered={hoveredElement} cloudPhotos={cloudPhotos} />
+        <HoverPhotoPreview
+          hovered={hoveredElement}
+          cloudPhotos={cloudPhotos}
+          hiddenDefaultPhotos={hiddenDefaultPhotos}
+        />
       )}
 
       <ElementDetailModal
@@ -455,12 +491,14 @@ export function App() {
         elementOffsets={elementOffsets}
         deletedElements={deletedElements}
         cloudPhotos={cloudPhotos}
+        hiddenDefaultPhotos={hiddenDefaultPhotos}
         customModels={customModels}
         isAdmin={isAdmin}
         onClose={() => setDetailElementId(null)}
         onSelectElement={setDetailElementId}
         onAddCloudPhoto={handleAddCloudPhoto}
         onRemoveCloudPhoto={handleRemoveCloudPhoto}
+        onUpdateHiddenDefaultPhotos={handleUpdateHiddenDefaultPhotos}
         onSaveCustomModel={handleSaveCustomModel}
         onUpdateCustomModel={handleUpdateCustomModel}
         onDeleteCustomModel={handleDeleteCustomModel}

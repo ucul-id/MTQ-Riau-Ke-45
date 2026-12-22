@@ -16,6 +16,7 @@ import {
   Navigation,
   RotateCcw,
   RotateCw,
+  Settings2,
   Trash2,
   Upload,
   X,
@@ -41,6 +42,9 @@ import {
 import {
   CloudPhotosByElement,
   compressImageFileForFirestore,
+  getDefaultConceptPhotos,
+  HiddenDefaultPhotosByElement,
+  RENDER_3D_PHOTO_KEY,
 } from '../utils/cloudPhotoStore';
 import {
   EDITABLE_ELEMENTS,
@@ -64,12 +68,14 @@ interface ElementDetailModalProps {
   elementOffsets: ElementOffsetMap;
   deletedElements: EditableElementId[];
   cloudPhotos: CloudPhotosByElement;
+  hiddenDefaultPhotos: HiddenDefaultPhotosByElement;
   customModels: CustomModelsMap;
   isAdmin: boolean;
   onClose: () => void;
   onSelectElement: (id: EditableElementId) => void;
   onAddCloudPhoto: (id: EditableElementId, dataUrl: string, caption?: string) => Promise<void>;
   onRemoveCloudPhoto: (id: EditableElementId, photoId: string) => Promise<void>;
+  onUpdateHiddenDefaultPhotos: (id: EditableElementId, nextHiddenKeys: string[]) => Promise<void>;
   onSaveCustomModel: (record: CustomModelRecord) => Promise<void>;
   onUpdateCustomModel: (id: EditableElementId, patch: CustomModelPatch) => Promise<void>;
   onDeleteCustomModel: (id: EditableElementId) => Promise<void>;
@@ -85,6 +91,7 @@ interface GallerySlide {
   caption: string;
   source: 'custom' | 'concept' | 'render3d';
   cloudPhotoId?: string;
+  defaultKey?: string;
 }
 
 export function ElementDetailModal({
@@ -94,12 +101,14 @@ export function ElementDetailModal({
   elementOffsets,
   deletedElements,
   cloudPhotos,
+  hiddenDefaultPhotos,
   customModels,
   isAdmin,
   onClose,
   onSelectElement,
   onAddCloudPhoto,
   onRemoveCloudPhoto,
+  onUpdateHiddenDefaultPhotos,
   onSaveCustomModel,
   onUpdateCustomModel,
   onDeleteCustomModel,
@@ -117,6 +126,8 @@ export function ElementDetailModal({
   const [isParsingModel, setIsParsingModel] = useState(false);
   const [isUploadingPhoto, setIsUploadingPhoto] = useState(false);
   const [isDeletingPhoto, setIsDeletingPhoto] = useState(false);
+  const [isUpdatingDefaultPhotos, setIsUpdatingDefaultPhotos] = useState(false);
+  const [showDefaultPhotoSettings, setShowDefaultPhotoSettings] = useState(false);
   const [showSketchUpGuide, setShowSketchUpGuide] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const modelInputRef = useRef<HTMLInputElement | null>(null);
@@ -163,14 +174,14 @@ export function ElementDetailModal({
   }, [elementId]);
 
   const userPhotoList = elementId ? cloudPhotos[elementId] ?? [] : [];
+  const defaultConceptPhotos = elementId ? getDefaultConceptPhotos(elementId) : [];
+  const hiddenDefaultKeys = elementId ? hiddenDefaultPhotos[elementId] ?? [] : [];
+  const visibleConceptCount = defaultConceptPhotos.filter(
+    (photo) => !hiddenDefaultKeys.includes(photo.key),
+  ).length;
+  const isRender3DHidden = hiddenDefaultKeys.includes(RENDER_3D_PHOTO_KEY);
   const slideCount =
-    userPhotoList.length +
-    (elementId && ELEMENT_DETAILS[elementId]?.conceptPhotos?.length
-      ? ELEMENT_DETAILS[elementId].conceptPhotos!.length
-      : elementId && ELEMENT_DETAILS[elementId]?.conceptPhotoUrl
-        ? 1
-        : 0) +
-    (live3DThumb ? 1 : 0);
+    userPhotoList.length + visibleConceptCount + (live3DThumb && !isRender3DHidden ? 1 : 0);
 
   useEffect(() => {
     if (!elementId) return;
@@ -232,31 +243,42 @@ export function ElementDetailModal({
       cloudPhotoId: photo.id,
     });
   });
-  if (detail.conceptPhotos && detail.conceptPhotos.length > 0) {
-    detail.conceptPhotos.forEach((photo, idx) => {
-      slides.push({
-        id: `concept-${idx}`,
-        src: photo.src,
-        caption: photo.caption,
-        source: 'concept',
-      });
-    });
-  } else if (detail.conceptPhotoUrl) {
+  defaultConceptPhotos.forEach((photo, idx) => {
+    if (hiddenDefaultKeys.includes(photo.key)) return;
     slides.push({
-      id: 'concept',
-      src: detail.conceptPhotoUrl,
-      caption: detail.conceptPhotoCaption,
+      id: `concept-${idx}`,
+      src: photo.src,
+      caption: photo.caption,
       source: 'concept',
+      defaultKey: photo.key,
     });
-  }
-  if (live3DThumb) {
+  });
+  if (live3DThumb && !isRender3DHidden) {
     slides.push({
       id: 'render3d',
       src: live3DThumb,
       caption: `Render Studio Model 3D · ${meta.title}`,
       source: 'render3d',
+      defaultKey: RENDER_3D_PHOTO_KEY,
     });
   }
+
+  const allManageableDefaults: Array<{ key: string; src: string | null; label: string; isHidden: boolean }> = [
+    ...defaultConceptPhotos.map((photo, idx) => ({
+      key: photo.key,
+      src: photo.src,
+      label: photo.caption || `Foto Default ${idx + 1}`,
+      isHidden: hiddenDefaultKeys.includes(photo.key),
+    })),
+    {
+      key: RENDER_3D_PHOTO_KEY,
+      src: live3DThumb,
+      label: `Render Studio Model 3D · ${meta.title}`,
+      isHidden: isRender3DHidden,
+    },
+  ];
+  const hiddenCount = allManageableDefaults.filter((item) => item.isHidden).length;
+  const visibleDefaultCount = allManageableDefaults.length - hiddenCount;
 
   const safeSlideIdx = slides.length > 0 ? Math.min(activeSlideIndex, slides.length - 1) : 0;
   const activeSlide = slides[safeSlideIdx] ?? null;
@@ -434,6 +456,52 @@ export function ElementDetailModal({
     } finally {
       setIsDeletingPhoto(false);
     }
+  };
+
+  const applyDefaultPhotoKeys = async (nextKeys: string[], successText: string) => {
+    if (!isAdmin || isUpdatingDefaultPhotos) return;
+    setIsUpdatingDefaultPhotos(true);
+    setUploadNotice(null);
+    try {
+      await onUpdateHiddenDefaultPhotos(elementId, nextKeys);
+      setActiveSlideIndex(0);
+      setUploadNotice({
+        tone: 'info',
+        text: successText,
+      });
+    } catch {
+      setUploadNotice({
+        tone: 'error',
+        text: 'Gagal menyimpan pengaturan foto default ke Firebase. Pastikan Firestore Rules terbaru (termasuk elementSettings) sudah dipublikasikan di tab Security.',
+      });
+    } finally {
+      setIsUpdatingDefaultPhotos(false);
+    }
+  };
+
+  const handleHideDefaultSlide = async (defaultKey: string) => {
+    const nextKeys = Array.from(new Set([...hiddenDefaultKeys, defaultKey]));
+    await applyDefaultPhotoKeys(
+      nextKeys,
+      'Foto default berhasil dihapus dari tampilan publik. Anda dapat memulihkannya kapan saja di Pengaturan Foto Default.',
+    );
+  };
+
+  const handleRestoreDefaultKey = async (defaultKey: string) => {
+    const nextKeys = hiddenDefaultKeys.filter((k) => k !== defaultKey);
+    await applyDefaultPhotoKeys(nextKeys, 'Foto default berhasil ditampilkan kembali.');
+  };
+
+  const handleHideAllDefaults = async () => {
+    const allKeys = allManageableDefaults.map((item) => item.key);
+    await applyDefaultPhotoKeys(
+      allKeys,
+      'Semua foto default elemen ini berhasil dihapus dari tampilan publik.',
+    );
+  };
+
+  const handleRestoreAllDefaults = async () => {
+    await applyDefaultPhotoKeys([], 'Semua foto default elemen ini berhasil dipulihkan.');
   };
 
   return (
@@ -928,12 +996,35 @@ export function ElementDetailModal({
                                 <span>{isDeletingPhoto ? 'Menghapus...' : 'Hapus Foto'}</span>
                               </button>
                             )}
+                          {isAdmin &&
+                            activeSlide.source !== 'custom' &&
+                            Boolean(activeSlide.defaultKey) && (
+                              <button
+                                type="button"
+                                disabled={isUpdatingDefaultPhotos}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  void handleHideDefaultSlide(activeSlide.defaultKey!);
+                                }}
+                                className="pointer-events-auto inline-flex items-center gap-1 rounded-md border border-red-400/40 bg-red-950/80 px-2 py-1 text-[11px] font-medium text-red-200 hover:bg-red-900 whitespace-nowrap disabled:opacity-50 cursor-pointer"
+                              >
+                                <Trash2 className="h-3 w-3" />
+                                <span>
+                                  {isUpdatingDefaultPhotos ? 'Menyimpan...' : 'Hapus Foto Default'}
+                                </span>
+                              </button>
+                            )}
                         </div>
                       </div>
                     </>
                   ) : (
                     <div className="flex h-full w-full flex-col items-center justify-center p-6 text-center text-xs text-slate-300">
-                      Menyiapkan foto visualisasi desain...
+                      <ImageIcon className="mb-2 h-6 w-6 text-slate-500" />
+                      <span>
+                        {hiddenCount > 0 && userPhotoList.length === 0
+                          ? 'Semua foto default disembunyikan. Unggah foto baru atau pulihkan melalui Pengaturan Foto Default.'
+                          : 'Belum ada foto desain untuk elemen ini.'}
+                      </span>
                     </div>
                   )}
                 </div>
@@ -960,6 +1051,120 @@ export function ElementDetailModal({
                         />
                       </button>
                     ))}
+                  </div>
+                )}
+
+                {/* Pengaturan Foto Default (Khusus Admin) */}
+                {isAdmin && (
+                  <div className="rounded-xl border border-white/12 bg-[#0B1E3D]/70 px-3.5 py-2.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setShowDefaultPhotoSettings((v) => !v)}
+                        className="inline-flex items-center gap-2 text-xs font-medium text-slate-200 hover:text-white cursor-pointer"
+                      >
+                        <Settings2 className="h-3.5 w-3.5 text-[#F5C400]" />
+                        <span>Pengaturan Foto Default</span>
+                        <span className="font-mono-num text-[11px] text-slate-400">
+                          ({visibleDefaultCount} aktif{hiddenCount > 0 ? ` · ${hiddenCount} dihapus` : ''})
+                        </span>
+                        {showDefaultPhotoSettings ? (
+                          <ChevronUp className="h-3.5 w-3.5 text-slate-400" />
+                        ) : (
+                          <ChevronDown className="h-3.5 w-3.5 text-slate-400" />
+                        )}
+                      </button>
+
+                      <div className="flex items-center gap-1.5">
+                        {visibleDefaultCount > 0 && (
+                          <button
+                            type="button"
+                            disabled={isUpdatingDefaultPhotos}
+                            onClick={() => void handleHideAllDefaults()}
+                            className="inline-flex items-center gap-1 rounded-md border border-red-400/35 bg-red-950/60 px-2.5 py-1 text-[11px] font-medium text-red-200 hover:bg-red-900/80 whitespace-nowrap disabled:opacity-50 cursor-pointer"
+                          >
+                            <Trash2 className="h-3 w-3" />
+                            <span>Hapus Semua Default</span>
+                          </button>
+                        )}
+                        {hiddenCount > 0 && (
+                          <button
+                            type="button"
+                            disabled={isUpdatingDefaultPhotos}
+                            onClick={() => void handleRestoreAllDefaults()}
+                            className="inline-flex items-center gap-1 rounded-md border border-[#26A6E8]/40 bg-[#0D5EA6]/35 px-2.5 py-1 text-[11px] font-medium text-[#BAE6FD] hover:bg-[#0D5EA6]/60 whitespace-nowrap disabled:opacity-50 cursor-pointer"
+                          >
+                            <RotateCcw className="h-3 w-3" />
+                            <span>Pulihkan Semua</span>
+                          </button>
+                        )}
+                      </div>
+                    </div>
+
+                    {showDefaultPhotoSettings && (
+                      <div className="mt-3 space-y-2 border-t border-white/10 pt-2.5">
+                        {allManageableDefaults.map((item) => (
+                          <div
+                            key={item.key}
+                            className="flex items-center justify-between gap-3 rounded-lg border border-white/8 bg-[#07152B]/80 px-2.5 py-2"
+                          >
+                            <div className="flex min-w-0 items-center gap-2.5">
+                              {item.src ? (
+                                <img
+                                  src={item.src}
+                                  alt={item.label}
+                                  referrerPolicy="no-referrer"
+                                  className={`h-9 w-14 shrink-0 rounded object-cover ${
+                                    item.isHidden ? 'opacity-35 grayscale' : ''
+                                  }`}
+                                />
+                              ) : (
+                                <div className="flex h-9 w-14 shrink-0 items-center justify-center rounded bg-[#0B1E3D] text-[10px] text-slate-400">
+                                  3D
+                                </div>
+                              )}
+                              <div className="min-w-0">
+                                <p
+                                  className={`truncate text-xs ${
+                                    item.isHidden ? 'text-slate-400 line-through' : 'text-slate-200'
+                                  }`}
+                                >
+                                  {item.label}
+                                </p>
+                                <p className="text-[10px] text-slate-500">
+                                  {item.isHidden ? 'Disembunyikan dari publik' : 'Tampil di galeri & hover'}
+                                </p>
+                              </div>
+                            </div>
+
+                            {item.isHidden ? (
+                              <button
+                                type="button"
+                                disabled={isUpdatingDefaultPhotos}
+                                onClick={() => void handleRestoreDefaultKey(item.key)}
+                                className="inline-flex shrink-0 items-center gap-1 rounded-md border border-[#26A6E8]/40 bg-[#0D5EA6]/35 px-2 py-1 text-[11px] font-medium text-[#BAE6FD] hover:bg-[#0D5EA6]/60 disabled:opacity-50 cursor-pointer"
+                              >
+                                <RotateCcw className="h-3 w-3" />
+                                <span>Pulihkan</span>
+                              </button>
+                            ) : (
+                              <button
+                                type="button"
+                                disabled={isUpdatingDefaultPhotos}
+                                onClick={() => void handleHideDefaultSlide(item.key)}
+                                className="inline-flex shrink-0 items-center gap-1 rounded-md border border-red-400/35 bg-red-950/60 px-2 py-1 text-[11px] font-medium text-red-200 hover:bg-red-900/80 disabled:opacity-50 cursor-pointer"
+                              >
+                                <Trash2 className="h-3 w-3" />
+                                <span>Hapus</span>
+                              </button>
+                            )}
+                          </div>
+                        ))}
+                        <p className="text-[10px] leading-relaxed text-slate-400">
+                          Perubahan disimpan ke cloud Firebase sehingga semua pengunjung publik mengikuti pengaturan terbaru.
+                        </p>
+                      </div>
+                    )}
                   </div>
                 )}
 

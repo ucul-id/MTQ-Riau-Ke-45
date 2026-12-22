@@ -47,6 +47,45 @@
         "createdAt",
         "updatedAt"
       ]
+    },
+    "ElementSettings": {
+      "title": "ElementSettings",
+      "description": "Pengaturan foto default yang disembunyikan per elemen Masterplan 3D oleh admin.",
+      "type": "object",
+      "properties": {
+        "elementId": {
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "ID elemen masterplan yang diatur."
+        },
+        "hiddenDefaultPhotos": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "maxLength": 256
+          },
+          "maxItems": 50,
+          "description": "Daftar path/kunci foto default (atau __render3d__) yang disembunyikan dari galeri dan preview."
+        },
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID admin yang terakhir memperbarui pengaturan."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Waktu pembaruan terakhir (server timestamp)."
+        }
+      },
+      "required": [
+        "elementId",
+        "hiddenDefaultPhotos",
+        "ownerId",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -55,6 +94,12 @@
         "$ref": "#/entities/ElementPhoto"
       },
       "description": "Koleksi foto desain elemen yang terbaca publik dan hanya dapat ditulis atau dihapus oleh admin terverifikasi."
+    },
+    "/elementSettings/{elementId}": {
+      "schema": {
+        "$ref": "#/entities/ElementSettings"
+      },
+      "description": "Pengaturan foto default tersembunyi per elemen yang terbaca publik dan hanya dapat diubah oleh admin terverifikasi."
     }
   }
 }

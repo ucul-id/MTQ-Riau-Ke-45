@@ -4,7 +4,12 @@ import {
   getCachedElement3DThumbnail,
   renderElement3DThumbnail,
 } from '../scene/elementPreviewStudio';
-import { CloudPhotosByElement } from '../utils/cloudPhotoStore';
+import {
+  CloudPhotosByElement,
+  getDefaultConceptPhotos,
+  HiddenDefaultPhotosByElement,
+  RENDER_3D_PHOTO_KEY,
+} from '../utils/cloudPhotoStore';
 import { EDITABLE_ELEMENTS_BY_ID, EditableElementId } from '../utils/georeference';
 
 export interface HoveredElementState {
@@ -16,6 +21,7 @@ export interface HoveredElementState {
 interface HoverPhotoPreviewProps {
   hovered: HoveredElementState | null;
   cloudPhotos: CloudPhotosByElement;
+  hiddenDefaultPhotos: HiddenDefaultPhotosByElement;
 }
 
 const CARD_WIDTH = 288;
@@ -46,6 +52,7 @@ function computeCardPosition(clientX: number, clientY: number): { left: number; 
 export const HoverPhotoPreview = memo(function HoverPhotoPreview({
   hovered,
   cloudPhotos,
+  hiddenDefaultPhotos,
 }: HoverPhotoPreviewProps) {
   const cardRef = useRef<HTMLDivElement | null>(null);
   const [liveThumb, setLiveThumb] = useState<string | null>(null);
@@ -54,8 +61,13 @@ export const HoverPhotoPreview = memo(function HoverPhotoPreview({
   const elementId = hovered?.id ?? null;
   const meta = elementId ? EDITABLE_ELEMENTS_BY_ID[elementId] : null;
   const detail = elementId ? ELEMENT_DETAILS[elementId] : null;
+  const hiddenKeys = elementId ? hiddenDefaultPhotos[elementId] ?? [] : [];
   const userPhoto = elementId ? cloudPhotos[elementId]?.[0]?.dataUrl ?? null : null;
-  const conceptPhoto = detail?.conceptPhotoUrl ?? null;
+  const visibleConceptPhotos = elementId
+    ? getDefaultConceptPhotos(elementId).filter((photo) => !hiddenKeys.includes(photo.key))
+    : [];
+  const conceptPhoto = visibleConceptPhotos[0]?.src ?? null;
+  const hideRender3D = hiddenKeys.includes(RENDER_3D_PHOTO_KEY);
 
   useEffect(() => {
     setImgFailed(false);
@@ -64,7 +76,7 @@ export const HoverPhotoPreview = memo(function HoverPhotoPreview({
       return;
     }
 
-    if (userPhoto || conceptPhoto) {
+    if (userPhoto || conceptPhoto || hideRender3D) {
       setLiveThumb(null);
       return;
     }
@@ -86,7 +98,7 @@ export const HoverPhotoPreview = memo(function HoverPhotoPreview({
     return () => {
       cancelled = true;
     };
-  }, [elementId, userPhoto, conceptPhoto]);
+  }, [elementId, userPhoto, conceptPhoto, hideRender3D]);
 
   // Ikuti pergerakan kursor secara mulus di level GPU transform (rAF) tanpa memicu re-render React
   useEffect(() => {
@@ -162,7 +174,7 @@ export const HoverPhotoPreview = memo(function HoverPhotoPreview({
               {meta.zone} · {meta.code}
             </div>
             <div className="mt-1 text-xs font-medium text-slate-300">
-              Menyiapkan preview 3D...
+              {hideRender3D ? 'Belum ada foto desain' : 'Menyiapkan preview 3D...'}
             </div>
           </div>
         )}
